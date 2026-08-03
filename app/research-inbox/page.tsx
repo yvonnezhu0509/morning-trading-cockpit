@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { ResearchInboxPage } from "@/components/research/research-inbox-page";
 
-export default function ResearchInboxPage() {
-  return <PlaceholderPage title="Research Inbox" />;
+export default function ResearchInboxRoute() {
+  return <ResearchInboxPage />;
 }

@@ -1,12 +1,14 @@
+import type { ReactNode } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 
 type PageHeaderProps = {
   title: string;
   description?: string;
   actions?: boolean;
+  action?: ReactNode;
 };
 
-export function PageHeader({ title, description, actions = false }: PageHeaderProps) {
+export function PageHeader({ title, description, actions = false, action }: PageHeaderProps) {
   return (
     <header className="flex min-h-32 flex-col justify-center gap-5 border-b border-slate-200 bg-white px-5 py-6 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:px-10">
       <div>
@@ -35,7 +37,9 @@ export function PageHeader({ title, description, actions = false }: PageHeaderPr
             添加观察
           </button>
         </div>
-      ) : null}
+      ) : (
+        action
+      )}
     </header>
   );
 }
