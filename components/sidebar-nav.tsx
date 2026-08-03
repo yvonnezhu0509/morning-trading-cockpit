@@ -14,6 +14,7 @@ import {
   Star,
   UserRound,
 } from "lucide-react";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 
 const navigation = [
   { name: "Today", href: "/", icon: LayoutDashboard },
@@ -81,6 +82,7 @@ export function SidebarNav() {
             <p className="mt-0.5 truncate text-xs text-slate-500">Personal workspace</p>
           </div>
         </div>
+        <SignOutButton />
       </div>
     </aside>
   );
