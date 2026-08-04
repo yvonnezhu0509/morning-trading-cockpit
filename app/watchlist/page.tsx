@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { WatchlistPage } from "@/components/watchlist/watchlist-page";
 
-export default function WatchlistPage() {
-  return <PlaceholderPage title="Watchlist" />;
+export default function WatchlistRoute() {
+  return <WatchlistPage />;
 }
