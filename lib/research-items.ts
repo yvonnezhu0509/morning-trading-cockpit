@@ -1,14 +1,24 @@
 import type {
-  ResearchConfidence,
   ResearchDirection,
-  ResearchItem,
-  ResearchItemInput,
+  ResearchItemDatabaseType,
   ResearchItemType,
   ResearchSector,
   ResearchStatus,
 } from "@/types/research";
 
-export const RESEARCH_ITEMS_STORAGE_KEY = "morning-trading-cockpit-research-items";
+const RESEARCH_ITEM_TYPE_TO_DATABASE = {
+  "user-observation": "user_observation",
+  "user-hypothesis": "user_hypothesis",
+  "reported-claim": "reported_claim",
+  "question-for-ai": "question_for_ai",
+} as const satisfies Record<ResearchItemType, ResearchItemDatabaseType>;
+
+const DATABASE_TO_RESEARCH_ITEM_TYPE = {
+  user_observation: "user-observation",
+  user_hypothesis: "user-hypothesis",
+  reported_claim: "reported-claim",
+  question_for_ai: "question-for-ai",
+} as const satisfies Record<ResearchItemDatabaseType, ResearchItemType>;
 
 export const RESEARCH_TYPE_OPTIONS = [
   { value: "user-observation", label: "User Observation：个人观察" },
@@ -45,142 +55,79 @@ export const RESEARCH_STATUS_OPTIONS = [
 ] as const satisfies ReadonlyArray<{ value: ResearchStatus; label: string }>;
 
 const researchItemTypes = new Set<ResearchItemType>(RESEARCH_TYPE_OPTIONS.map((option) => option.value));
+const researchItemDatabaseTypes = new Set<ResearchItemDatabaseType>(
+  Object.values(RESEARCH_ITEM_TYPE_TO_DATABASE),
+);
 const researchSectors = new Set<ResearchSector>(RESEARCH_SECTOR_OPTIONS.map((option) => option.value));
 const researchDirections = new Set<ResearchDirection>(
   RESEARCH_DIRECTION_OPTIONS.map((option) => option.value),
 );
 const researchStatuses = new Set<ResearchStatus>(RESEARCH_STATUS_OPTIONS.map((option) => option.value));
-const confidenceValues = new Set<ResearchConfidence>([1, 2, 3, 4, 5]);
-const listeners = new Set<() => void>();
 
-function isResearchItem(value: unknown): value is ResearchItem {
-  if (!value || typeof value !== "object") {
-    return false;
+export function isResearchItemType(value: unknown): value is ResearchItemType {
+  return typeof value === "string" && researchItemTypes.has(value as ResearchItemType);
+}
+
+export function isResearchItemDatabaseType(
+  value: unknown,
+): value is ResearchItemDatabaseType {
+  return (
+    typeof value === "string" &&
+    researchItemDatabaseTypes.has(value as ResearchItemDatabaseType)
+  );
+}
+
+export function normalizeResearchItemType(
+  value: unknown,
+): ResearchItemType | undefined {
+  if (isResearchItemType(value)) {
+    return value;
   }
 
-  const item = value as Partial<ResearchItem>;
+  if (isResearchItemDatabaseType(value)) {
+    return DATABASE_TO_RESEARCH_ITEM_TYPE[value];
+  }
 
-  return (
-    typeof item.id === "string" &&
-    typeof item.createdAt === "string" &&
-    !Number.isNaN(Date.parse(item.createdAt)) &&
-    typeof item.updatedAt === "string" &&
-    !Number.isNaN(Date.parse(item.updatedAt)) &&
-    typeof item.title === "string" &&
-    typeof item.content === "string" &&
-    typeof item.type === "string" &&
-    researchItemTypes.has(item.type as ResearchItemType) &&
-    Array.isArray(item.tickers) &&
-    item.tickers.every((ticker) => typeof ticker === "string") &&
-    typeof item.sector === "string" &&
-    researchSectors.has(item.sector as ResearchSector) &&
-    typeof item.direction === "string" &&
-    researchDirections.has(item.direction as ResearchDirection) &&
-    typeof item.confidence === "number" &&
-    confidenceValues.has(item.confidence as ResearchConfidence) &&
-    typeof item.sourceName === "string" &&
-    typeof item.sourceUrl === "string" &&
-    typeof item.aiVerification === "string" &&
-    typeof item.status === "string" &&
-    researchStatuses.has(item.status as ResearchStatus)
+  return undefined;
+}
+
+export function toDatabaseResearchItemType(
+  value: unknown,
+): ResearchItemDatabaseType | undefined {
+  const itemType = normalizeResearchItemType(value);
+  return itemType ? RESEARCH_ITEM_TYPE_TO_DATABASE[itemType] : undefined;
+}
+
+export function fromDatabaseResearchItemType(
+  value: ResearchItemDatabaseType,
+): ResearchItemType {
+  return DATABASE_TO_RESEARCH_ITEM_TYPE[value];
+}
+
+export function isResearchSector(value: unknown): value is ResearchSector {
+  return typeof value === "string" && researchSectors.has(value as ResearchSector);
+}
+
+export function isResearchDirection(value: unknown): value is ResearchDirection {
+  return typeof value === "string" && researchDirections.has(value as ResearchDirection);
+}
+
+export function isResearchStatus(value: unknown): value is ResearchStatus {
+  return typeof value === "string" && researchStatuses.has(value as ResearchStatus);
+}
+
+export function isResearchConfidence(value: unknown): value is 1 | 2 | 3 | 4 | 5 {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
+export function normalizeTickerList(values: string[]): string[] {
+  return Array.from(
+    new Set(values.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean)),
   );
 }
 
 export function normalizeTickers(value: string): string[] {
-  return Array.from(
-    new Set(
-      value
-        .split(/[,，]/)
-        .map((ticker) => ticker.trim().toUpperCase())
-        .filter(Boolean),
-    ),
-  );
-}
-
-export function createResearchItem(input: ResearchItemInput): ResearchItem {
-  const now = new Date().toISOString();
-  const id =
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `research-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-  return {
-    ...input,
-    id,
-    createdAt: now,
-    updatedAt: now,
-    status: "unreviewed",
-  };
-}
-
-export function parseResearchItemsSnapshot(snapshot: string): ResearchItem[] {
-  if (!snapshot) {
-    return [];
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(snapshot);
-
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    return parsed
-      .filter(isResearchItem)
-      .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  } catch {
-    return [];
-  }
-}
-
-export function getResearchItemsSnapshot(): string {
-  if (typeof window === "undefined") {
-    return "";
-  }
-
-  try {
-    return window.localStorage.getItem(RESEARCH_ITEMS_STORAGE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function getServerResearchItemsSnapshot(): string {
-  return "";
-}
-
-export function subscribeToResearchItems(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") {
-    return () => undefined;
-  }
-
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === RESEARCH_ITEMS_STORAGE_KEY) {
-      onStoreChange();
-    }
-  };
-
-  listeners.add(onStoreChange);
-  window.addEventListener("storage", handleStorage);
-
-  return () => {
-    listeners.delete(onStoreChange);
-    window.removeEventListener("storage", handleStorage);
-  };
-}
-
-export function saveResearchItems(items: ResearchItem[]): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  try {
-    window.localStorage.setItem(RESEARCH_ITEMS_STORAGE_KEY, JSON.stringify(items));
-    listeners.forEach((listener) => listener());
-    return true;
-  } catch {
-    return false;
-  }
+  return normalizeTickerList(value.split(/[,，]/));
 }
 
 export function getResearchTypeLabel(type: ResearchItemType): string {

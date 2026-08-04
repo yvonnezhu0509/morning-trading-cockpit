@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCcw, Save } from "lucide-react";
+import { LoaderCircle, RotateCcw, Save } from "lucide-react";
 import {
   normalizeTickers,
   RESEARCH_DIRECTION_OPTIONS,
@@ -17,20 +17,21 @@ import type {
 } from "@/types/research";
 
 type ResearchItemFormProps = {
-  onSave: (input: ResearchItemInput) => boolean;
+  onSave: (input: ResearchItemInput) => Promise<boolean>;
+  isSaving: boolean;
 };
 
 type FormValues = {
   title: string;
   content: string;
-  type: ResearchItemType;
+  itemType: ResearchItemType;
   tickers: string;
   sector: ResearchSector;
   direction: ResearchDirection;
   confidence: ResearchConfidence;
   sourceName: string;
   sourceUrl: string;
-  aiVerification: string;
+  aiQuestion: string;
 };
 
 type FormErrors = Partial<Record<"title" | "content" | "sourceUrl", string>>;
@@ -41,17 +42,17 @@ const inputClassName =
 const initialFormValues: FormValues = {
   title: "",
   content: "",
-  type: "user-observation",
+  itemType: "user-observation",
   tickers: "",
   sector: "macro-market",
   direction: "unclear",
   confidence: 1,
   sourceName: "",
   sourceUrl: "",
-  aiVerification: "",
+  aiQuestion: "",
 };
 
-export function ResearchItemForm({ onSave }: ResearchItemFormProps) {
+export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
   const [values, setValues] = useState<FormValues>(initialFormValues);
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -67,8 +68,12 @@ export function ResearchItemForm({ onSave }: ResearchItemFormProps) {
     setErrors({});
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (isSaving) {
+      return;
+    }
 
     const nextErrors: FormErrors = {};
     if (!values.title.trim()) {
@@ -99,17 +104,17 @@ export function ResearchItemForm({ onSave }: ResearchItemFormProps) {
       return;
     }
 
-    const didSave = onSave({
+    const didSave = await onSave({
       title: values.title.trim(),
       content: values.content.trim(),
-      type: values.type,
+      itemType: values.itemType,
       tickers: normalizeTickers(values.tickers),
       sector: values.sector,
       direction: values.direction,
       confidence: values.confidence,
       sourceName: values.sourceName.trim(),
       sourceUrl: values.sourceUrl.trim(),
-      aiVerification: values.aiVerification.trim(),
+      aiQuestion: values.aiQuestion.trim(),
     });
 
     if (didSave) {
@@ -129,8 +134,10 @@ export function ResearchItemForm({ onSave }: ResearchItemFormProps) {
         <p className="text-xs text-slate-400">标有 * 的字段为必填项</p>
       </div>
 
-      <form className="mt-6" onSubmit={handleSubmit} noValidate>
-        <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2">
+      <form className="mt-6" onSubmit={handleSubmit} noValidate aria-busy={isSaving}>
+        <fieldset disabled={isSaving} className="contents">
+          <legend className="sr-only">研究观察内容</legend>
+          <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2">
           <div>
             <label htmlFor="research-item-title" className="text-sm font-medium text-slate-800">
               标题 <span aria-hidden="true" className="text-teal-700">*</span>
@@ -183,9 +190,9 @@ export function ResearchItemForm({ onSave }: ResearchItemFormProps) {
             </label>
             <select
               id="research-item-type"
-              name="type"
-              value={values.type}
-              onChange={(event) => updateValue("type", event.target.value as ResearchItemType)}
+              name="itemType"
+              value={values.itemType}
+              onChange={(event) => updateValue("itemType", event.target.value as ResearchItemType)}
               className={inputClassName}
             >
               {RESEARCH_TYPE_OPTIONS.map((option) => (
@@ -318,31 +325,38 @@ export function ResearchItemForm({ onSave }: ResearchItemFormProps) {
             </label>
             <textarea
               id="research-item-ai-verification"
-              name="aiVerification"
+              name="aiQuestion"
               rows={4}
-              value={values.aiVerification}
-              onChange={(event) => updateValue("aiVerification", event.target.value)}
+              value={values.aiQuestion}
+              onChange={(event) => updateValue("aiQuestion", event.target.value)}
               placeholder={"检查这是否是旧闻；\n对比 MU、WDC、SNDK 和 SOXX 的相对强弱；\n查找是否有新的存储价格或供需消息。"}
               className={`${inputClassName} resize-y`}
             />
           </div>
-        </div>
+          </div>
+        </fieldset>
 
         <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
           <button
             type="button"
             onClick={resetForm}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            disabled={isSaving}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RotateCcw aria-hidden="true" className="size-4" strokeWidth={1.8} />
             清空
           </button>
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-800"
+            disabled={isSaving}
+            className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Save aria-hidden="true" className="size-4" strokeWidth={1.8} />
-            保存观察
+            {isSaving ? (
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" strokeWidth={1.8} />
+            ) : (
+              <Save aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            )}
+            {isSaving ? "保存中…" : "保存观察"}
           </button>
         </div>
       </form>

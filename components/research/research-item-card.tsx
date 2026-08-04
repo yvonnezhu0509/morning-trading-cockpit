@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ExternalLink,
+  LoaderCircle,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -14,12 +15,14 @@ import {
   getResearchSectorLabel,
   getResearchTypeLabel,
 } from "@/lib/research-items";
-import type { ResearchItem } from "@/types/research";
+import type { ResearchItem, ResearchStatus } from "@/types/research";
 
 type ResearchItemCardProps = {
   item: ResearchItem;
+  isDeleting: boolean;
+  isUpdatingStatus: boolean;
   onDelete: (id: string) => void;
-  onToggleStatus: (id: string) => void;
+  onStatusChange: (status: ResearchStatus) => void;
 };
 
 const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
@@ -40,7 +43,13 @@ function getSafeSourceUrl(value: string): string | undefined {
   }
 }
 
-export function ResearchItemCard({ item, onDelete, onToggleStatus }: ResearchItemCardProps) {
+export function ResearchItemCard({
+  item,
+  isDeleting,
+  isUpdatingStatus,
+  onDelete,
+  onStatusChange,
+}: ResearchItemCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const contentId = `research-item-${item.id}-details`;
   const contentSummary = item.content.length > 180 ? `${item.content.slice(0, 180).trim()}…` : item.content;
@@ -63,13 +72,13 @@ export function ResearchItemCard({ item, onDelete, onToggleStatus }: ResearchIte
             </span>
           </div>
 
-          <h3 className="mt-3 text-base font-semibold leading-6 text-slate-950 sm:text-lg">{item.title}</h3>
-          <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">{contentSummary}</p>
+          <h3 className="mt-3 break-words text-base font-semibold leading-6 text-slate-950 sm:text-lg">{item.title}</h3>
+          <p className="mt-2 max-w-4xl break-words text-sm leading-6 text-slate-600">{contentSummary}</p>
 
           <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
             <div className="flex items-center gap-1.5">
               <dt className="sr-only">信息类型</dt>
-              <dd>{getResearchTypeLabel(item.type)}</dd>
+              <dd>{getResearchTypeLabel(item.itemType)}</dd>
             </div>
             <div className="flex items-center gap-1.5">
               <dt>板块</dt>
@@ -118,23 +127,39 @@ export function ResearchItemCard({ item, onDelete, onToggleStatus }: ResearchIte
           </button>
           <button
             type="button"
-            onClick={() => onToggleStatus(item.id)}
-            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+            onClick={() =>
+              onStatusChange(item.status === "unreviewed" ? "reviewed" : "unreviewed")
+            }
+            disabled={isUpdatingStatus || isDeleting}
+            aria-label={item.status === "unreviewed" ? `将 ${item.title} 标为已查看` : `将 ${item.title} 改为待核验`}
+            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {item.status === "unreviewed" ? (
+            {isUpdatingStatus ? (
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" strokeWidth={1.8} />
+            ) : item.status === "unreviewed" ? (
               <CheckCircle2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
             ) : (
               <RotateCcw aria-hidden="true" className="size-4" strokeWidth={1.8} />
             )}
-            {item.status === "unreviewed" ? "标为已查看" : "改为待核验"}
+            {isUpdatingStatus
+              ? "更新中…"
+              : item.status === "unreviewed"
+                ? "标为已查看"
+                : "改为待核验"}
           </button>
           <button
             type="button"
             onClick={() => onDelete(item.id)}
-            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-700"
+            disabled={isDeleting || isUpdatingStatus}
+            aria-label={`删除 ${item.title}`}
+            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Trash2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
-            删除
+            {isDeleting ? (
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" strokeWidth={1.8} />
+            ) : (
+              <Trash2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            )}
+            {isDeleting ? "删除中…" : "删除"}
           </button>
         </div>
       </div>
@@ -168,7 +193,7 @@ export function ResearchItemCard({ item, onDelete, onToggleStatus }: ResearchIte
           <div className="lg:col-span-2">
             <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">希望 AI 核验什么</h4>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
-              {item.aiVerification || "未填写"}
+              {item.aiQuestion || "未填写"}
             </p>
           </div>
         </div>

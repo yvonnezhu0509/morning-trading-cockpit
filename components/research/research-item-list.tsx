@@ -8,7 +8,10 @@ import type { ResearchItem, ResearchItemType, ResearchStatus } from "@/types/res
 
 type ResearchItemListProps = {
   items: ResearchItem[];
-  onItemsChange: (items: ResearchItem[]) => void;
+  deletingIds: ReadonlySet<string>;
+  updatingStatusIds: ReadonlySet<string>;
+  onDelete: (id: string) => Promise<void>;
+  onStatusChange: (id: string, status: ResearchStatus) => Promise<void>;
   onAddFirst: () => void;
 };
 
@@ -18,7 +21,14 @@ type StatusFilter = "all" | ResearchStatus;
 const filterControlClassName =
   "h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-100";
 
-export function ResearchItemList({ items, onItemsChange, onAddFirst }: ResearchItemListProps) {
+export function ResearchItemList({
+  items,
+  deletingIds,
+  updatingStatusIds,
+  onDelete,
+  onStatusChange,
+  onAddFirst,
+}: ResearchItemListProps) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [tickerSearch, setTickerSearch] = useState("");
@@ -27,7 +37,7 @@ export function ResearchItemList({ items, onItemsChange, onAddFirst }: ResearchI
     const search = tickerSearch.trim().toUpperCase();
 
     return items.filter((item) => {
-      const matchesType = typeFilter === "all" || item.type === typeFilter;
+      const matchesType = typeFilter === "all" || item.itemType === typeFilter;
       const matchesStatus = statusFilter === "all" || item.status === statusFilter;
       const matchesTicker = !search || item.tickers.some((ticker) => ticker.includes(search));
       return matchesType && matchesStatus && matchesTicker;
@@ -44,23 +54,8 @@ export function ResearchItemList({ items, onItemsChange, onAddFirst }: ResearchI
 
   const handleDelete = (id: string) => {
     if (window.confirm("确认删除这条研究输入吗？此操作无法撤销。")) {
-      onItemsChange(items.filter((item) => item.id !== id));
+      void onDelete(id);
     }
-  };
-
-  const handleToggleStatus = (id: string) => {
-    const now = new Date().toISOString();
-    onItemsChange(
-      items.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status: item.status === "unreviewed" ? "reviewed" : "unreviewed",
-              updatedAt: now,
-            }
-          : item,
-      ),
-    );
   };
 
   return (
@@ -169,8 +164,10 @@ export function ResearchItemList({ items, onItemsChange, onAddFirst }: ResearchI
             <ResearchItemCard
               key={item.id}
               item={item}
+              isDeleting={deletingIds.has(item.id)}
+              isUpdatingStatus={updatingStatusIds.has(item.id)}
               onDelete={handleDelete}
-              onToggleStatus={handleToggleStatus}
+              onStatusChange={(status) => void onStatusChange(item.id, status)}
             />
           ))}
         </div>

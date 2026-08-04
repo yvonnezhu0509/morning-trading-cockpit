@@ -4,6 +4,12 @@ export type ResearchItemType =
   | "reported-claim"
   | "question-for-ai";
 
+export type ResearchItemDatabaseType =
+  | "user_observation"
+  | "user_hypothesis"
+  | "reported_claim"
+  | "question_for_ai";
+
 export type ResearchSector =
   | "semiconductors"
   | "memory-storage"
@@ -26,14 +32,14 @@ export type ResearchStatus = "unreviewed" | "reviewed";
 export type ResearchItemInput = {
   title: string;
   content: string;
-  type: ResearchItemType;
+  itemType: ResearchItemType;
   tickers: string[];
   sector: ResearchSector;
   direction: ResearchDirection;
   confidence: ResearchConfidence;
   sourceName: string;
   sourceUrl: string;
-  aiVerification: string;
+  aiQuestion: string;
 };
 
 export type ResearchItem = ResearchItemInput & {
