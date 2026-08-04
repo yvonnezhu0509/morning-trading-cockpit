@@ -5,36 +5,39 @@ import { useRouter } from "next/navigation";
 import { LoaderCircle, LogIn } from "lucide-react";
 import type { AuthError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { useTranslation } from "@/hooks/use-translation";
+import type { TranslationKey } from "@/i18n/get-dictionary";
 
 const inputClassName =
   "mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-100";
 
-function getSignInErrorMessage(error: AuthError) {
+function getSignInErrorKey(error: AuthError): TranslationKey {
   if (error.code === "invalid_credentials") {
-    return "邮箱或密码不正确，请检查后重试。";
+    return "auth.error.invalidCredentials";
   }
   if (error.code === "email_not_confirmed") {
-    return "请先完成邮箱确认，再尝试登录。";
+    return "auth.error.emailNotConfirmed";
   }
   if (error.code === "over_request_rate_limit" || error.status === 429) {
-    return "尝试次数过多，请稍后再试。";
+    return "auth.error.rateLimit";
   }
-  return "暂时无法登录，请稍后重试。";
+  return "auth.error.signInFailed";
 }
 
 export function SignInForm() {
   const router = useRouter();
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errorMessage, setErrorMessage] = useState<string>();
+  const [errorKey, setErrorKey] = useState<TranslationKey>();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setErrorMessage(undefined);
+    setErrorKey(undefined);
 
     if (password.length < 8) {
-      setErrorMessage("密码至少需要 8 位。请检查后重试。");
+      setErrorKey("auth.error.passwordLengthRetry");
       return;
     }
 
@@ -48,14 +51,14 @@ export function SignInForm() {
       });
 
       if (error) {
-        setErrorMessage(getSignInErrorMessage(error));
+        setErrorKey(getSignInErrorKey(error));
         return;
       }
 
       router.replace("/");
       router.refresh();
     } catch {
-      setErrorMessage("暂时无法连接认证服务，请检查网络后重试。");
+      setErrorKey("auth.error.authNetwork");
     } finally {
       setIsLoading(false);
     }
@@ -66,7 +69,7 @@ export function SignInForm() {
       <form onSubmit={handleSubmit} noValidate>
         <div>
           <label htmlFor="sign-in-email" className="text-sm font-medium text-slate-800">
-            邮箱
+            {t("auth.email")}
           </label>
           <input
             id="sign-in-email"
@@ -84,7 +87,7 @@ export function SignInForm() {
 
         <div className="mt-5">
           <label htmlFor="sign-in-password" className="text-sm font-medium text-slate-800">
-            密码
+            {t("auth.password")}
           </label>
           <input
             id="sign-in-password"
@@ -95,15 +98,15 @@ export function SignInForm() {
             minLength={8}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="请输入密码"
+            placeholder={t("auth.passwordPlaceholder")}
             className={inputClassName}
           />
-          <p className="mt-1.5 text-xs text-slate-400">密码至少需要 8 位</p>
+          <p className="mt-1.5 text-xs text-slate-400">{t("auth.passwordHelp")}</p>
         </div>
 
-        {errorMessage ? (
+        {errorKey ? (
           <p role="alert" className="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm leading-5 text-amber-900">
-            {errorMessage}
+            {t(errorKey)}
           </p>
         ) : null}
 
@@ -117,7 +120,7 @@ export function SignInForm() {
           ) : (
             <LogIn aria-hidden="true" className="size-4" strokeWidth={1.8} />
           )}
-          {isLoading ? "正在登录…" : "登录"}
+          {isLoading ? t("auth.signingIn") : t("auth.signIn")}
         </button>
       </form>
     </div>

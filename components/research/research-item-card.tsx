@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CalendarClock,
   CheckCircle2,
@@ -11,11 +11,12 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  getResearchDirectionLabel,
-  getResearchSectorLabel,
-  getResearchTypeLabel,
+  getResearchDirectionLabelKey,
+  getResearchSectorLabelKey,
+  getResearchTypeLabelKey,
 } from "@/lib/research-items";
 import type { ResearchItem, ResearchStatus } from "@/types/research";
+import { useTranslation } from "@/hooks/use-translation";
 
 type ResearchItemCardProps = {
   item: ResearchItem;
@@ -24,15 +25,6 @@ type ResearchItemCardProps = {
   onDelete: (id: string) => void;
   onStatusChange: (status: ResearchStatus) => void;
 };
-
-const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
 
 function getSafeSourceUrl(value: string): string | undefined {
   try {
@@ -50,17 +42,30 @@ export function ResearchItemCard({
   onDelete,
   onStatusChange,
 }: ResearchItemCardProps) {
+  const { locale, t } = useTranslation();
   const [isExpanded, setIsExpanded] = useState(false);
   const contentId = `research-item-${item.id}-details`;
   const contentSummary = item.content.length > 180 ? `${item.content.slice(0, 180).trim()}…` : item.content;
   const safeSourceUrl = item.sourceUrl ? getSafeSourceUrl(item.sourceUrl) : undefined;
+  const dateFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }),
+    [locale],
+  );
 
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
       <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800">用户输入</span>
+            <span className="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800">{t("research.card.userInput")}</span>
             <span
               className={`rounded-md px-2 py-1 text-xs font-medium ${
                 item.status === "unreviewed"
@@ -68,7 +73,7 @@ export function ResearchItemCard({
                   : "bg-slate-100 text-slate-600"
               }`}
             >
-              {item.status === "unreviewed" ? "待核验" : "已查看"}
+              {t(item.status === "unreviewed" ? "research.status.unreviewed" : "research.status.reviewed")}
             </span>
           </div>
 
@@ -77,30 +82,30 @@ export function ResearchItemCard({
 
           <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
             <div className="flex items-center gap-1.5">
-              <dt className="sr-only">信息类型</dt>
-              <dd>{getResearchTypeLabel(item.itemType)}</dd>
+              <dt className="sr-only">{t("research.form.type")}</dt>
+              <dd>{t(getResearchTypeLabelKey(item.itemType))}</dd>
             </div>
             <div className="flex items-center gap-1.5">
-              <dt>板块</dt>
-              <dd className="text-slate-700">{getResearchSectorLabel(item.sector)}</dd>
+              <dt>{t("research.card.sector")}</dt>
+              <dd className="text-slate-700">{t(getResearchSectorLabelKey(item.sector))}</dd>
             </div>
             <div className="flex items-center gap-1.5">
-              <dt>方向</dt>
-              <dd className="text-slate-700">{getResearchDirectionLabel(item.direction)}</dd>
+              <dt>{t("research.card.direction")}</dt>
+              <dd className="text-slate-700">{t(getResearchDirectionLabelKey(item.direction))}</dd>
             </div>
             <div className="flex items-center gap-1.5">
-              <dt>个人可信度</dt>
+              <dt>{t("research.card.confidence")}</dt>
               <dd className="font-medium text-slate-700">{item.confidence}/5</dd>
             </div>
             <div className="flex items-center gap-1.5">
               <CalendarClock aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
-              <dt className="sr-only">创建时间</dt>
+              <dt className="sr-only">{t("research.card.createdAt")}</dt>
               <dd>{dateFormatter.format(new Date(item.createdAt))}</dd>
             </div>
           </dl>
 
           {item.tickers.length > 0 ? (
-            <ul aria-label="关联股票" className="mt-4 flex flex-wrap gap-2">
+            <ul aria-label={t("research.card.tickersAria")} className="mt-4 flex flex-wrap gap-2">
               {item.tickers.map((ticker) => (
                 <li key={ticker} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold tracking-[0.04em] text-slate-700">
                   {ticker}
@@ -123,7 +128,7 @@ export function ResearchItemCard({
               className={`size-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
               strokeWidth={1.8}
             />
-            {isExpanded ? "收起" : "展开"}
+            {isExpanded ? t("common.collapse") : t("common.expand")}
           </button>
           <button
             type="button"
@@ -131,7 +136,7 @@ export function ResearchItemCard({
               onStatusChange(item.status === "unreviewed" ? "reviewed" : "unreviewed")
             }
             disabled={isUpdatingStatus || isDeleting}
-            aria-label={item.status === "unreviewed" ? `将 ${item.title} 标为已查看` : `将 ${item.title} 改为待核验`}
+            aria-label={t(item.status === "unreviewed" ? "research.card.markReviewedAria" : "research.card.markUnreviewedAria", { title: item.title })}
             className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isUpdatingStatus ? (
@@ -142,16 +147,16 @@ export function ResearchItemCard({
               <RotateCcw aria-hidden="true" className="size-4" strokeWidth={1.8} />
             )}
             {isUpdatingStatus
-              ? "更新中…"
+              ? t("common.updating")
               : item.status === "unreviewed"
-                ? "标为已查看"
-                : "改为待核验"}
+                ? t("research.card.markReviewed")
+                : t("research.card.markUnreviewed")}
           </button>
           <button
             type="button"
             onClick={() => onDelete(item.id)}
             disabled={isDeleting || isUpdatingStatus}
-            aria-label={`删除 ${item.title}`}
+            aria-label={t("research.card.deleteAria", { title: item.title })}
             className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isDeleting ? (
@@ -159,7 +164,7 @@ export function ResearchItemCard({
             ) : (
               <Trash2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
             )}
-            {isDeleting ? "删除中…" : "删除"}
+            {isDeleting ? t("common.deleting") : t("common.delete")}
           </button>
         </div>
       </div>
@@ -167,15 +172,15 @@ export function ResearchItemCard({
       {isExpanded ? (
         <div id={contentId} className="mt-5 grid gap-5 border-t border-slate-100 pt-5 lg:grid-cols-2">
           <div className="lg:col-span-2">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">完整正文</h4>
+            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">{t("research.card.fullContent")}</h4>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{item.content}</p>
           </div>
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">来源名称</h4>
-            <p className="mt-2 text-sm text-slate-700">{item.sourceName || "未填写"}</p>
+            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">{t("research.card.sourceName")}</h4>
+            <p className="mt-2 text-sm text-slate-700">{item.sourceName || t("common.noValue")}</p>
           </div>
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">来源链接</h4>
+            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">{t("research.card.sourceUrl")}</h4>
             {safeSourceUrl ? (
               <a
                 href={safeSourceUrl}
@@ -187,13 +192,13 @@ export function ResearchItemCard({
                 <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.8} />
               </a>
             ) : (
-              <p className="mt-2 text-sm text-slate-700">未填写</p>
+              <p className="mt-2 text-sm text-slate-700">{t("common.noValue")}</p>
             )}
           </div>
           <div className="lg:col-span-2">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">希望 AI 核验什么</h4>
+            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">{t("research.card.aiQuestion")}</h4>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
-              {item.aiQuestion || "未填写"}
+              {item.aiQuestion || t("common.noValue")}
             </p>
           </div>
         </div>

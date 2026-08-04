@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, LogOut } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useTranslation } from "@/hooks/use-translation";
 
 export function SignOutButton() {
   const router = useRouter();
+  const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
 
@@ -38,8 +40,8 @@ export function SignOutButton() {
         type="button"
         onClick={handleSignOut}
         disabled={isLoading}
-        aria-label={isLoading ? "正在退出登录" : "退出登录"}
-        title="退出登录"
+        aria-label={isLoading ? t("nav.signOutAriaLoading") : t("nav.signOut")}
+        title={t("nav.signOut")}
         className="flex h-9 w-full items-center justify-center gap-2 rounded-lg text-sm font-medium text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60 md:justify-start md:px-2"
       >
         {isLoading ? (
@@ -47,11 +49,13 @@ export function SignOutButton() {
         ) : (
           <LogOut aria-hidden="true" className="size-[17px]" strokeWidth={1.8} />
         )}
-        <span className="hidden md:inline">{isLoading ? "正在退出…" : "退出登录"}</span>
+        <span className="hidden md:inline">
+          {isLoading ? t("nav.signingOut") : t("nav.signOut")}
+        </span>
       </button>
       {hasError ? (
         <p role="alert" className="mt-1 hidden px-2 text-xs leading-5 text-amber-700 md:block">
-          退出失败，请重试。
+          {t("nav.signOutFailed")}
         </p>
       ) : null}
     </div>

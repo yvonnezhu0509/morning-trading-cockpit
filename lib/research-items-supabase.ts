@@ -9,6 +9,7 @@ import {
   toDatabaseResearchItemType,
 } from "@/lib/research-items";
 import { createClient } from "@/lib/supabase/client";
+import { isQueryNetworkError, type AppErrorCode } from "@/lib/app-errors";
 import type {
   ResearchConfidence,
   ResearchDirection,
@@ -58,8 +59,8 @@ type ResearchItemInsertPayload = {
 };
 
 export class ResearchItemsError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(readonly code: AppErrorCode) {
+    super(code);
     this.name = "ResearchItemsError";
   }
 }
@@ -121,7 +122,7 @@ export function mapResearchItemInputToInsert(
   const itemType = toDatabaseResearchItemType(input.itemType);
 
   if (!itemType) {
-    throw new ResearchItemsError("信息类型无效，未保存该条研究记录。");
+    throw new ResearchItemsError("INVALID_RESEARCH_TYPE");
   }
 
   return {
@@ -144,17 +145,17 @@ function normalizeOptionalText(value: string): string | null {
   return normalized || null;
 }
 
-function mapRows(data: unknown, failureMessage: string): ResearchItem[] {
+function mapRows(data: unknown, failureCode: AppErrorCode): ResearchItem[] {
   if (!Array.isArray(data) || !data.every(isResearchItemRow)) {
-    throw new ResearchItemsError(failureMessage);
+    throw new ResearchItemsError(failureCode);
   }
 
   return data.map(mapResearchItemRow);
 }
 
-function mapOneRow(data: unknown, failureMessage: string): ResearchItem {
+function mapOneRow(data: unknown, failureCode: AppErrorCode): ResearchItem {
   if (!isResearchItemRow(data)) {
-    throw new ResearchItemsError(failureMessage);
+    throw new ResearchItemsError(failureCode);
   }
 
   return mapResearchItemRow(data);
@@ -165,11 +166,11 @@ async function getAuthenticatedUserId() {
   const { data, error } = await supabase.auth.getUser();
 
   if (error) {
-    throw new ResearchItemsError("无法确认登录状态，请检查网络后重试。");
+    throw new ResearchItemsError("NETWORK_ERROR");
   }
 
   if (!data.user) {
-    throw new ResearchItemsError("登录状态已失效，请重新登录。");
+    throw new ResearchItemsError("AUTH_REQUIRED");
   }
 
   return { supabase, userId: data.user.id };
@@ -184,10 +185,10 @@ export async function listResearchItems(): Promise<ResearchItem[]> {
     .order("created_at", { ascending: false });
 
   if (error) {
-    throw new ResearchItemsError("无法加载研究记录，请稍后重试。");
+    throw new ResearchItemsError(isQueryNetworkError(error) ? "NETWORK_ERROR" : "LOAD_FAILED");
   }
 
-  return mapRows(data, "研究记录格式异常，请稍后重试。");
+  return mapRows(data, "LOAD_FAILED");
 }
 
 export async function createResearchItem(input: ResearchItemInput): Promise<ResearchItem> {
@@ -200,10 +201,10 @@ export async function createResearchItem(input: ResearchItemInput): Promise<Rese
     .single();
 
   if (error) {
-    throw new ResearchItemsError("保存失败，请检查网络后重试。");
+    throw new ResearchItemsError(isQueryNetworkError(error) ? "NETWORK_ERROR" : "CREATE_FAILED");
   }
 
-  return mapOneRow(data, "保存成功，但返回的记录格式异常。请重新加载页面。");
+  return mapOneRow(data, "CREATE_FAILED");
 }
 
 export async function createMigratedResearchItems(
@@ -226,10 +227,10 @@ export async function createMigratedResearchItems(
     .select(RESEARCH_ITEM_COLUMNS);
 
   if (error) {
-    throw new ResearchItemsError("本机研究记录迁移失败，请稍后重试。");
+    throw new ResearchItemsError(isQueryNetworkError(error) ? "NETWORK_ERROR" : "MIGRATION_FAILED");
   }
 
-  return mapRows(data, "迁移成功，但返回的记录格式异常。请重新加载页面。");
+  return mapRows(data, "MIGRATION_FAILED");
 }
 
 export async function updateResearchItemStatus(
@@ -246,14 +247,14 @@ export async function updateResearchItemStatus(
     .maybeSingle();
 
   if (error) {
-    throw new ResearchItemsError("状态更新失败，请检查网络后重试。");
+    throw new ResearchItemsError(isQueryNetworkError(error) ? "NETWORK_ERROR" : "UPDATE_FAILED");
   }
 
   if (!data) {
-    throw new ResearchItemsError("没有找到这条记录，或你无权更新它。");
+    throw new ResearchItemsError("UPDATE_FAILED");
   }
 
-  return mapOneRow(data, "状态已更新，但返回的记录格式异常。请重新加载页面。");
+  return mapOneRow(data, "UPDATE_FAILED");
 }
 
 export async function deleteResearchItem(id: string): Promise<void> {
@@ -266,10 +267,10 @@ export async function deleteResearchItem(id: string): Promise<void> {
     .select("id");
 
   if (error) {
-    throw new ResearchItemsError("删除失败，请检查网络后重试。");
+    throw new ResearchItemsError(isQueryNetworkError(error) ? "NETWORK_ERROR" : "DELETE_FAILED");
   }
 
   if (!data || data.length === 0) {
-    throw new ResearchItemsError("没有找到这条记录，或你无权删除它。");
+    throw new ResearchItemsError("DELETE_FAILED");
   }
 }

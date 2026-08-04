@@ -18,16 +18,22 @@ import {
   updateResearchItemStatus,
 } from "@/lib/research-items-supabase";
 import type { ResearchItem, ResearchItemInput, ResearchStatus } from "@/types/research";
+import { ERROR_TRANSLATION_KEYS } from "@/lib/app-errors";
+import { useTranslation } from "@/hooks/use-translation";
+import type { TranslationKey, TranslationValues } from "@/i18n/get-dictionary";
 
 type Notice = {
   tone: "success" | "error";
-  message: string;
+  key: TranslationKey;
+  values?: TranslationValues;
 };
+
+type MessageDescriptor = Omit<Notice, "tone">;
 
 type MigrationResult = {
   items: ResearchItem[];
   notice?: Notice;
-  retryMessage?: string;
+  retryMessage?: MessageDescriptor;
 };
 
 function sortByCreatedAt(items: ResearchItem[]): ResearchItem[] {
@@ -38,8 +44,10 @@ function getMigrationIdentity(item: ResearchItem): string {
   return JSON.stringify([item.title, item.content, Date.parse(item.createdAt)]);
 }
 
-function getFriendlyError(error: unknown, fallback: string): string {
-  return error instanceof ResearchItemsError ? error.message : fallback;
+function getFriendlyErrorKey(error: unknown, fallback: TranslationKey): TranslationKey {
+  return error instanceof ResearchItemsError
+    ? ERROR_TRANSLATION_KEYS[error.code]
+    : fallback;
 }
 
 async function migrateLegacyItems(cloudItems: ResearchItem[]): Promise<MigrationResult> {
@@ -52,7 +60,7 @@ async function migrateLegacyItems(cloudItems: ResearchItem[]): Promise<Migration
   if (legacy.kind === "error") {
     return {
       items: cloudItems,
-      retryMessage: "本机旧数据无法安全读取，迁移尚未执行。原数据仍保留在浏览器中。",
+      retryMessage: { key: "research.migration.readFailed" },
     };
   }
 
@@ -74,7 +82,9 @@ async function migrateLegacyItems(cloudItems: ResearchItem[]): Promise<Migration
   } catch (error) {
     return {
       items: cloudItems,
-      retryMessage: getFriendlyError(error, "本机研究记录迁移失败，请稍后重试。"),
+      retryMessage: {
+        key: getFriendlyErrorKey(error, "error.MIGRATION_FAILED"),
+      },
     };
   }
 
@@ -83,7 +93,7 @@ async function migrateLegacyItems(cloudItems: ResearchItem[]): Promise<Migration
   if (!clearLegacyResearchItems(legacy.snapshot)) {
     return {
       items: nextItems,
-      retryMessage: "云端记录已写入，但本机迁移标记未能清理。请重试以完成迁移。",
+      retryMessage: { key: "research.migration.cleanupFailed" },
     };
   }
 
@@ -91,24 +101,26 @@ async function migrateLegacyItems(cloudItems: ResearchItem[]): Promise<Migration
     return { items: nextItems };
   }
 
-  const skippedMessage =
-    legacy.skippedCount > 0 ? `，跳过 ${legacy.skippedCount} 条不完整记录` : "";
-
   return {
     items: nextItems,
     notice: {
       tone: "success",
-      message: `已将本机保存的 ${migratedItems.length} 条研究记录迁移到云端${skippedMessage}。`,
+      key:
+        legacy.skippedCount > 0
+          ? "research.migration.successSkipped"
+          : "research.migration.success",
+      values: { count: migratedItems.length, skipped: legacy.skippedCount },
     },
   };
 }
 
 export function ResearchInboxPage() {
+  const { t } = useTranslation();
   const [items, setItems] = useState<ResearchItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [loadError, setLoadError] = useState<string>();
-  const [migrationRetryMessage, setMigrationRetryMessage] = useState<string>();
+  const [loadError, setLoadError] = useState<TranslationKey>();
+  const [migrationRetryMessage, setMigrationRetryMessage] = useState<MessageDescriptor>();
   const [notice, setNotice] = useState<Notice>();
   const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const [updatingStatusIds, setUpdatingStatusIds] = useState<Set<string>>(() => new Set());
@@ -135,7 +147,7 @@ export function ResearchInboxPage() {
         setNotice(migration.notice);
       }
     } catch (error) {
-      setLoadError(getFriendlyError(error, "无法加载研究记录，请检查网络后重试。"));
+      setLoadError(getFriendlyErrorKey(error, "error.LOAD_FAILED"));
     } finally {
       loadingRef.current = false;
       setIsLoading(false);
@@ -166,12 +178,12 @@ export function ResearchInboxPage() {
     try {
       const item = await createResearchItem(input);
       setItems((current) => [item, ...current]);
-      setNotice({ tone: "success", message: "观察已保存到云端，并已加入研究输入列表。" });
+      setNotice({ tone: "success", key: "research.notice.saved" });
       return true;
     } catch (error) {
       setNotice({
         tone: "error",
-        message: getFriendlyError(error, "保存失败，请检查网络后重试。"),
+        key: getFriendlyErrorKey(error, "error.CREATE_FAILED"),
       });
       return false;
     } finally {
@@ -204,7 +216,7 @@ export function ResearchInboxPage() {
       );
       setNotice({
         tone: "error",
-        message: getFriendlyError(error, "状态更新失败，已恢复原状态。"),
+        key: getFriendlyErrorKey(error, "research.error.statusRestore"),
       });
     } finally {
       setUpdatingStatusIds((current) => {
@@ -226,11 +238,11 @@ export function ResearchInboxPage() {
     try {
       await deleteResearchItem(id);
       setItems((current) => current.filter((item) => item.id !== id));
-      setNotice({ tone: "success", message: "研究记录已从云端删除。" });
+      setNotice({ tone: "success", key: "research.notice.deleted" });
     } catch (error) {
       setNotice({
         tone: "error",
-        message: getFriendlyError(error, "删除失败，记录仍保留在列表中。"),
+        key: getFriendlyErrorKey(error, "research.error.deleteKeep"),
       });
     } finally {
       setDeletingIds((current) => {
@@ -244,8 +256,8 @@ export function ResearchInboxPage() {
   return (
     <>
       <PageHeader
-        title="Research Inbox"
-        description="记录市场观察、非官方信息和需要 AI 核验的交易假设"
+        title={t("research.title")}
+        description={t("research.description")}
         action={
           <button
             type="button"
@@ -254,21 +266,18 @@ export function ResearchInboxPage() {
             className="inline-flex w-fit items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus aria-hidden="true" className="size-4" strokeWidth={2} />
-            添加观察
+            {t("research.addObservation")}
           </button>
         }
       />
 
       <div className="space-y-6 p-5 sm:p-8 lg:p-10">
         <section
-          aria-label="关于用户输入的说明"
+          aria-label={t("research.inputNoticeAria")}
           className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3.5 text-sm leading-6 text-teal-900 sm:px-5"
         >
           <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-teal-700" strokeWidth={1.8} />
-          <p>
-            这里保存的是你的输入，不代表事实已经得到验证。后续 AI
-            分析必须区分事实、来源陈述、个人观察和推断。
-          </p>
+          <p>{t("research.inputNotice")}</p>
         </section>
 
         {notice ? (
@@ -280,13 +289,13 @@ export function ResearchInboxPage() {
                 : "border-amber-200 bg-amber-50 text-amber-900"
             }`}
           >
-            {notice.message}
+            {t(notice.key, notice.values)}
           </div>
         ) : null}
 
         {migrationRetryMessage ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert">
-            <p>{migrationRetryMessage}</p>
+            <p>{t(migrationRetryMessage.key, migrationRetryMessage.values)}</p>
             <button
               type="button"
               onClick={() => void loadResearchData()}
@@ -294,7 +303,7 @@ export function ResearchInboxPage() {
               className="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-white px-3 py-1.5 font-medium transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
-              重试迁移
+              {t("research.retryMigration")}
             </button>
           </div>
         ) : null}
@@ -307,20 +316,20 @@ export function ResearchInboxPage() {
           >
             <div>
               <LoaderCircle aria-hidden="true" className="mx-auto size-7 animate-spin text-teal-700" strokeWidth={1.8} />
-              <p className="mt-3 text-sm font-medium text-slate-700">正在从云端加载研究记录…</p>
+              <p className="mt-3 text-sm font-medium text-slate-700">{t("research.loading")}</p>
             </div>
           </section>
         ) : loadError ? (
           <section className="rounded-2xl border border-amber-200 bg-white px-6 py-10 text-center" role="alert">
-            <h2 className="text-base font-semibold text-slate-950">研究记录加载失败</h2>
-            <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-600">{loadError}</p>
+            <h2 className="text-base font-semibold text-slate-950">{t("research.loadFailedTitle")}</h2>
+            <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-600">{t(loadError)}</p>
             <button
               type="button"
               onClick={() => void loadResearchData()}
               className="mt-5 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-800"
             >
               <RefreshCw aria-hidden="true" className="size-4" strokeWidth={1.8} />
-              重试加载
+              {t("research.retryLoad")}
             </button>
           </section>
         ) : (

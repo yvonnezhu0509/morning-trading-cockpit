@@ -20,13 +20,29 @@ import {
 } from "@/lib/watchlist-supabase";
 import { sortWatchlistItems } from "@/lib/watchlist";
 import type { WatchlistItem, WatchlistItemInput } from "@/types/watchlist";
+import { ERROR_TRANSLATION_KEYS } from "@/lib/app-errors";
+import { useTranslation } from "@/hooks/use-translation";
+import type { TranslationKey, TranslationValues } from "@/i18n/get-dictionary";
+
+type MessageDescriptor = {
+  key: TranslationKey;
+  values?: TranslationValues;
+};
 
 type FormState =
   | { mode: "create" }
   | { mode: "edit"; item: WatchlistItem };
 
-function getFriendlyError(error: unknown, fallback: string): string {
-  return error instanceof WatchlistError ? error.message : fallback;
+function getFriendlyError(
+  error: unknown,
+  fallback: TranslationKey,
+): MessageDescriptor {
+  return {
+    key:
+      error instanceof WatchlistError
+        ? ERROR_TRANSLATION_KEYS[error.code]
+        : fallback,
+  };
 }
 
 function removePendingId(current: Set<string>, id: string): Set<string> {
@@ -36,11 +52,12 @@ function removePendingId(current: Set<string>, id: string): Set<string> {
 }
 
 export function WatchlistPage() {
+  const { t } = useTranslation();
   const [items, setItems] = useState<WatchlistItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string>();
-  const [successMessage, setSuccessMessage] = useState<string>();
-  const [actionError, setActionError] = useState<string>();
+  const [loadError, setLoadError] = useState<MessageDescriptor>();
+  const [successMessage, setSuccessMessage] = useState<MessageDescriptor>();
+  const [actionError, setActionError] = useState<MessageDescriptor>();
   const [formState, setFormState] = useState<FormState>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -64,7 +81,7 @@ export function WatchlistPage() {
       const nextItems = await listWatchlistItems();
       setItems(nextItems);
     } catch (error) {
-      setLoadError(getFriendlyError(error, "无法加载关注列表，请检查网络后重试。"));
+      setLoadError(getFriendlyError(error, "error.LOAD_FAILED"));
     } finally {
       loadingRef.current = false;
       setIsLoading(false);
@@ -82,10 +99,10 @@ export function WatchlistPage() {
 
   const stats = useMemo(
     () => [
-      { label: "全部股票", value: items.length },
-      { label: "A 级重点", value: items.filter((item) => item.priority === "A").length },
-      { label: "当前启用", value: items.filter((item) => item.active).length },
-      { label: "覆盖板块", value: new Set(items.map((item) => item.sector)).size },
+      { labelKey: "watchlist.stats.all" as const, value: items.length },
+      { labelKey: "watchlist.stats.priorityA" as const, value: items.filter((item) => item.priority === "A").length },
+      { labelKey: "watchlist.stats.active" as const, value: items.filter((item) => item.active).length },
+      { labelKey: "watchlist.stats.sectors" as const, value: new Set(items.map((item) => item.sector)).size },
     ],
     [items],
   );
@@ -118,7 +135,7 @@ export function WatchlistPage() {
     input: WatchlistItemInput,
   ): Promise<WatchlistFormResult> => {
     if (!formState || isSubmitting) {
-      return { success: false, formError: "正在保存，请稍候。" };
+      return { success: false, errorCode: "CREATE_FAILED" };
     }
 
     setIsSubmitting(true);
@@ -129,7 +146,10 @@ export function WatchlistPage() {
       if (formState.mode === "create") {
         const createdItem = await createWatchlistItem(input);
         setItems((current) => sortWatchlistItems([createdItem, ...current]));
-        setSuccessMessage(`${createdItem.ticker} 已加入关注列表。`);
+        setSuccessMessage({
+          key: "watchlist.notice.created",
+          values: { ticker: createdItem.ticker },
+        });
       } else {
         const updatedItem = await updateWatchlistItem(formState.item.id, input);
         setItems((current) =>
@@ -137,20 +157,23 @@ export function WatchlistPage() {
             current.map((item) => (item.id === updatedItem.id ? updatedItem : item)),
           ),
         );
-        setSuccessMessage(`${updatedItem.ticker} 已更新。`);
+        setSuccessMessage({
+          key: "watchlist.notice.updated",
+          values: { ticker: updatedItem.ticker },
+        });
       }
 
       setFormState(undefined);
       return { success: true };
     } catch (error) {
-      const fallbackMessage =
-        formState.mode === "create"
-          ? "添加股票失败，请稍后重试。"
-          : "更新股票失败，请稍后重试。";
-
       return {
         success: false,
-        formError: getFriendlyError(error, fallbackMessage),
+        errorCode:
+          error instanceof WatchlistError
+            ? error.code
+            : formState.mode === "create"
+              ? "CREATE_FAILED"
+              : "UPDATE_FAILED",
       };
     } finally {
       setIsSubmitting(false);
@@ -200,7 +223,7 @@ export function WatchlistPage() {
           ),
         ),
       );
-      setActionError(getFriendlyError(error, "启用状态更新失败，已恢复原状态。"));
+      setActionError(getFriendlyError(error, "watchlist.error.toggleRestore"));
     } finally {
       setTogglingIds((current) => removePendingId(current, item.id));
     }
@@ -223,10 +246,12 @@ export function WatchlistPage() {
         setFormState(undefined);
       }
       setSuccessMessage(
-        item ? `${item.ticker} 已从关注列表删除。` : "股票已从关注列表删除。",
+        item
+          ? { key: "watchlist.notice.deleted", values: { ticker: item.ticker } }
+          : { key: "watchlist.notice.deletedFallback" },
       );
     } catch (error) {
-      setActionError(getFriendlyError(error, "删除失败，该股票仍保留在列表中。"));
+      setActionError(getFriendlyError(error, "watchlist.error.deleteKeep"));
     } finally {
       setDeletingIds((current) => removePendingId(current, id));
     }
@@ -237,9 +262,7 @@ export function WatchlistPage() {
       return;
     }
 
-    const confirmed = window.confirm(
-      "确认导入 41 支起始关注股票吗？已存在的 ticker 将自动跳过。",
-    );
+    const confirmed = window.confirm(t("watchlist.importConfirm"));
     if (!confirmed) {
       return;
     }
@@ -251,13 +274,12 @@ export function WatchlistPage() {
     try {
       const result = await createStarterWatchlist();
       setItems((current) => sortWatchlistItems([...result.createdItems, ...current]));
-      setSuccessMessage(
-        `已新增 ${result.addedCount} 支股票，跳过 ${result.skippedCount} 支已存在股票。`,
-      );
+      setSuccessMessage({
+        key: "watchlist.importResult",
+        values: { added: result.addedCount, skipped: result.skippedCount },
+      });
     } catch (error) {
-      setActionError(
-        getFriendlyError(error, "起始关注列表导入失败，请稍后重试。"),
-      );
+      setActionError(getFriendlyError(error, "error.CREATE_FAILED"));
     } finally {
       setIsImporting(false);
     }
@@ -269,8 +291,8 @@ export function WatchlistPage() {
   return (
     <>
       <PageHeader
-        title="Watchlist"
-        description="管理每天需要扫描新闻、公告和盘前变化的股票"
+        title={t("watchlist.title")}
+        description={t("watchlist.description")}
         action={
           <button
             type="button"
@@ -279,7 +301,7 @@ export function WatchlistPage() {
             className="inline-flex w-fit items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus aria-hidden="true" className="size-4" strokeWidth={2} />
-            添加股票
+            {t("watchlist.addStock")}
           </button>
         }
       />
@@ -290,7 +312,7 @@ export function WatchlistPage() {
             role="status"
             className="rounded-lg border border-teal-200 bg-white px-4 py-3 text-sm text-teal-800"
           >
-            {successMessage}
+            {t(successMessage.key, successMessage.values)}
           </div>
         ) : null}
 
@@ -307,7 +329,7 @@ export function WatchlistPage() {
                 strokeWidth={1.8}
               />
               <p className="mt-3 text-sm font-medium text-slate-700">
-                正在从云端加载关注列表…
+                {t("watchlist.loading")}
               </p>
             </div>
           </section>
@@ -316,9 +338,9 @@ export function WatchlistPage() {
             className="rounded-2xl border border-amber-200 bg-white px-6 py-10 text-center"
             role="alert"
           >
-            <h2 className="text-base font-semibold text-slate-950">关注列表加载失败</h2>
+            <h2 className="text-base font-semibold text-slate-950">{t("watchlist.loadFailedTitle")}</h2>
             <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-600">
-              {loadError}
+              {t(loadError.key, loadError.values)}
             </p>
             <button
               type="button"
@@ -326,15 +348,15 @@ export function WatchlistPage() {
               className="mt-5 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-800"
             >
               <RefreshCw aria-hidden="true" className="size-4" strokeWidth={1.8} />
-              重试加载
+              {t("watchlist.retryLoad")}
             </button>
           </section>
         ) : (
           <>
-            <section aria-label="Watchlist 概览" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <section aria-label={t("watchlist.statsAria")} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               {stats.map((stat) => (
-                <div key={stat.label} className="rounded-xl border border-slate-200 bg-white px-4 py-4 sm:px-5">
-                  <p className="text-xs font-medium text-slate-500">{stat.label}</p>
+                <div key={stat.labelKey} className="rounded-xl border border-slate-200 bg-white px-4 py-4 sm:px-5">
+                  <p className="text-xs font-medium text-slate-500">{t(stat.labelKey)}</p>
                   <p className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-slate-950">
                     {stat.value}
                   </p>
@@ -358,7 +380,7 @@ export function WatchlistPage() {
                 role="alert"
                 className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
               >
-                {actionError}
+                {t(actionError.key, actionError.values)}
               </div>
             ) : null}
 

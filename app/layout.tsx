@@ -1,5 +1,13 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { AppShell } from "@/components/app-shell";
+import { LanguageProvider } from "@/components/i18n/language-provider";
+import {
+  DEFAULT_LOCALE,
+  getLocaleConfig,
+  isLocale,
+  LOCALE_COOKIE_NAME,
+} from "@/i18n/config";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -7,15 +15,24 @@ export const metadata: Metadata = {
   description: "Premarket research and trading preparation workspace",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE_NAME)?.value;
+  const hasLocaleCookie = isLocale(cookieLocale);
+  const initialLocale = hasLocaleCookie ? cookieLocale : DEFAULT_LOCALE;
+
   return (
-    <html lang="zh-CN" className="h-full antialiased">
+    <html lang={getLocaleConfig(initialLocale).htmlLang} className="h-full antialiased">
       <body className="min-h-full">
-        <AppShell>{children}</AppShell>
+        <LanguageProvider
+          initialLocale={initialLocale}
+          useStorageFallback={cookieLocale === undefined}
+        >
+          <AppShell>{children}</AppShell>
+        </LanguageProvider>
       </body>
     </html>
   );

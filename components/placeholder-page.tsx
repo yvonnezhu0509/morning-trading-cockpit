@@ -1,11 +1,17 @@
+"use client";
+
 import { Construction } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { useTranslation } from "@/hooks/use-translation";
+import type { TranslationKey } from "@/i18n/get-dictionary";
 
 type PlaceholderPageProps = {
-  title: string;
+  titleKey: TranslationKey;
 };
 
-export function PlaceholderPage({ title }: PlaceholderPageProps) {
+export function PlaceholderPage({ titleKey }: PlaceholderPageProps) {
+  const { t } = useTranslation();
+  const title = t(titleKey);
   return (
     <>
       <PageHeader title={title} />
@@ -16,7 +22,7 @@ export function PlaceholderPage({ title }: PlaceholderPageProps) {
               <Construction aria-hidden="true" className="size-5" strokeWidth={1.8} />
             </div>
             <h2 className="mt-6 text-lg font-semibold text-slate-950">{title}</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">该模块将在后续步骤中完成。</p>
+            <p className="mt-2 text-sm leading-6 text-slate-500">{t("placeholder.message")}</p>
           </div>
         </section>
       </div>

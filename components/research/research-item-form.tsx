@@ -15,6 +15,8 @@ import type {
   ResearchItemType,
   ResearchSector,
 } from "@/types/research";
+import { useTranslation } from "@/hooks/use-translation";
+import type { TranslationKey } from "@/i18n/get-dictionary";
 
 type ResearchItemFormProps = {
   onSave: (input: ResearchItemInput) => Promise<boolean>;
@@ -34,7 +36,7 @@ type FormValues = {
   aiQuestion: string;
 };
 
-type FormErrors = Partial<Record<"title" | "content" | "sourceUrl", string>>;
+type FormErrors = Partial<Record<"title" | "content" | "sourceUrl", TranslationKey>>;
 
 const inputClassName =
   "mt-2 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-100";
@@ -53,6 +55,7 @@ const initialFormValues: FormValues = {
 };
 
 export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
+  const { t } = useTranslation();
   const [values, setValues] = useState<FormValues>(initialFormValues);
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -77,19 +80,19 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
 
     const nextErrors: FormErrors = {};
     if (!values.title.trim()) {
-      nextErrors.title = "请输入标题。";
+      nextErrors.title = "research.form.error.titleRequired";
     }
     if (!values.content.trim()) {
-      nextErrors.content = "请输入详细内容。";
+      nextErrors.content = "research.form.error.contentRequired";
     }
     if (values.sourceUrl.trim()) {
       try {
         const sourceUrl = new URL(values.sourceUrl.trim());
         if (sourceUrl.protocol !== "http:" && sourceUrl.protocol !== "https:") {
-          nextErrors.sourceUrl = "请输入以 http:// 或 https:// 开头的有效链接。";
+          nextErrors.sourceUrl = "research.form.error.urlProtocol";
         }
       } catch {
-        nextErrors.sourceUrl = "请输入有效的来源链接。";
+        nextErrors.sourceUrl = "research.form.error.urlInvalid";
       }
     }
 
@@ -127,20 +130,20 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-5">
         <div>
           <h2 id="add-observation-heading" className="text-lg font-semibold tracking-[-0.02em] text-slate-950">
-            添加观察
+            {t("research.addObservation")}
           </h2>
-          <p className="mt-1 text-sm text-slate-500">先记录原始输入，稍后再核验和整理。</p>
+          <p className="mt-1 text-sm text-slate-500">{t("research.form.subtitle")}</p>
         </div>
-        <p className="text-xs text-slate-400">标有 * 的字段为必填项</p>
+        <p className="text-xs text-slate-400">{t("research.form.requiredHelp")}</p>
       </div>
 
       <form className="mt-6" onSubmit={handleSubmit} noValidate aria-busy={isSaving}>
         <fieldset disabled={isSaving} className="contents">
-          <legend className="sr-only">研究观察内容</legend>
+          <legend className="sr-only">{t("research.form.legend")}</legend>
           <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2">
           <div>
             <label htmlFor="research-item-title" className="text-sm font-medium text-slate-800">
-              标题 <span aria-hidden="true" className="text-teal-700">*</span>
+              {t("research.form.title")} <span aria-hidden="true" className="text-teal-700">*</span>
             </label>
             <input
               id="research-item-title"
@@ -151,19 +154,19 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
               aria-describedby={errors.title ? "research-item-title-error" : undefined}
               value={values.title}
               onChange={(event) => updateValue("title", event.target.value)}
-              placeholder="韩国半导体走强，但 MU 夜盘没有跟随"
+              placeholder={t("research.form.titlePlaceholder")}
               className={`${inputClassName} ${errors.title ? "border-amber-500 focus:border-amber-500 focus:ring-amber-100" : ""}`}
             />
             {errors.title ? (
               <p id="research-item-title-error" className="mt-1.5 text-xs text-amber-700">
-                {errors.title}
+                {t(errors.title)}
               </p>
             ) : null}
           </div>
 
           <div className="lg:row-span-2">
             <label htmlFor="research-item-content" className="text-sm font-medium text-slate-800">
-              详细内容 <span aria-hidden="true" className="text-teal-700">*</span>
+              {t("research.form.content")} <span aria-hidden="true" className="text-teal-700">*</span>
             </label>
             <textarea
               id="research-item-content"
@@ -174,19 +177,19 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
               aria-describedby={errors.content ? "research-item-content-error" : undefined}
               value={values.content}
               onChange={(event) => updateValue("content", event.target.value)}
-              placeholder="记录你看到的市场现象、传闻、自媒体观点或自己的交易剧本。"
+              placeholder={t("research.form.contentPlaceholder")}
               className={`${inputClassName} min-h-40 resize-y ${errors.content ? "border-amber-500 focus:border-amber-500 focus:ring-amber-100" : ""}`}
             />
             {errors.content ? (
               <p id="research-item-content-error" className="mt-1.5 text-xs text-amber-700">
-                {errors.content}
+                {t(errors.content)}
               </p>
             ) : null}
           </div>
 
           <div>
             <label htmlFor="research-item-type" className="text-sm font-medium text-slate-800">
-              信息类型
+              {t("research.form.type")}
             </label>
             <select
               id="research-item-type"
@@ -197,7 +200,7 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
             >
               {RESEARCH_TYPE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey)}
                 </option>
               ))}
             </select>
@@ -205,7 +208,7 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
 
           <div>
             <label htmlFor="research-item-tickers" className="text-sm font-medium text-slate-800">
-              关联股票
+              {t("research.form.tickers")}
             </label>
             <input
               id="research-item-tickers"
@@ -217,12 +220,12 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
               placeholder="MU, WDC, SNDK, NVDA"
               className={inputClassName}
             />
-            <p className="mt-1.5 text-xs text-slate-400">多个 ticker 请使用逗号分隔，保存时会自动转为大写。</p>
+            <p className="mt-1.5 text-xs text-slate-400">{t("research.form.tickersHelp")}</p>
           </div>
 
           <div>
             <label htmlFor="research-item-sector" className="text-sm font-medium text-slate-800">
-              关联板块
+              {t("research.form.sector")}
             </label>
             <select
               id="research-item-sector"
@@ -233,7 +236,7 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
             >
               {RESEARCH_SECTOR_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey)}
                 </option>
               ))}
             </select>
@@ -241,7 +244,7 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
 
           <div>
             <label htmlFor="research-item-direction" className="text-sm font-medium text-slate-800">
-              当前方向倾向
+              {t("research.form.direction")}
             </label>
             <select
               id="research-item-direction"
@@ -252,15 +255,15 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
             >
               {RESEARCH_DIRECTION_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey)}
                 </option>
               ))}
             </select>
           </div>
 
           <fieldset>
-            <legend className="text-sm font-medium text-slate-800">个人可信度</legend>
-            <div className="mt-2 grid grid-cols-5 overflow-hidden rounded-lg border border-slate-200" aria-label="个人可信度 1 到 5">
+            <legend className="text-sm font-medium text-slate-800">{t("research.form.confidence")}</legend>
+            <div className="mt-2 grid grid-cols-5 overflow-hidden rounded-lg border border-slate-200" aria-label={t("research.form.confidenceAria")}>
               {([1, 2, 3, 4, 5] as const).map((confidence) => (
                 <label key={confidence} className="group cursor-pointer border-r border-slate-200 last:border-r-0">
                   <input
@@ -278,13 +281,13 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
               ))}
             </div>
             <p className="mt-1.5 text-xs leading-5 text-slate-400">
-              1 表示只是随手记录，5 表示目前较有把握；这是个人信心，不是信息真实性评分。
+              {t("research.form.confidenceHelp")}
             </p>
           </fieldset>
 
           <div>
             <label htmlFor="research-item-source-name" className="text-sm font-medium text-slate-800">
-              来源名称 <span className="font-normal text-slate-400">（可选）</span>
+              {t("research.form.sourceName")} <span className="font-normal text-slate-400">{t("common.optional")}</span>
             </label>
             <input
               id="research-item-source-name"
@@ -292,14 +295,14 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
               type="text"
               value={values.sourceName}
               onChange={(event) => updateValue("sourceName", event.target.value)}
-              placeholder="YouTube 某频道、X 帖子、朋友转述、个人观察"
+              placeholder={t("research.form.sourceNamePlaceholder")}
               className={inputClassName}
             />
           </div>
 
           <div>
             <label htmlFor="research-item-source-url" className="text-sm font-medium text-slate-800">
-              来源链接 <span className="font-normal text-slate-400">（可选）</span>
+              {t("research.form.sourceUrl")} <span className="font-normal text-slate-400">{t("common.optional")}</span>
             </label>
             <input
               id="research-item-source-url"
@@ -314,14 +317,14 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
             />
             {errors.sourceUrl ? (
               <p id="research-item-source-url-error" className="mt-1.5 text-xs text-amber-700">
-                {errors.sourceUrl}
+                {t(errors.sourceUrl)}
               </p>
             ) : null}
           </div>
 
           <div className="lg:col-span-2">
             <label htmlFor="research-item-ai-verification" className="text-sm font-medium text-slate-800">
-              希望 AI 核验什么 <span className="font-normal text-slate-400">（可选）</span>
+              {t("research.form.aiQuestion")} <span className="font-normal text-slate-400">{t("common.optional")}</span>
             </label>
             <textarea
               id="research-item-ai-verification"
@@ -329,7 +332,7 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
               rows={4}
               value={values.aiQuestion}
               onChange={(event) => updateValue("aiQuestion", event.target.value)}
-              placeholder={"检查这是否是旧闻；\n对比 MU、WDC、SNDK 和 SOXX 的相对强弱；\n查找是否有新的存储价格或供需消息。"}
+              placeholder={t("research.form.aiQuestionPlaceholder")}
               className={`${inputClassName} resize-y`}
             />
           </div>
@@ -344,7 +347,7 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
             className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RotateCcw aria-hidden="true" className="size-4" strokeWidth={1.8} />
-            清空
+            {t("common.clear")}
           </button>
           <button
             type="submit"
@@ -356,7 +359,7 @@ export function ResearchItemForm({ onSave, isSaving }: ResearchItemFormProps) {
             ) : (
               <Save aria-hidden="true" className="size-4" strokeWidth={1.8} />
             )}
-            {isSaving ? "保存中…" : "保存观察"}
+            {isSaving ? t("common.saving") : t("research.form.save")}
           </button>
         </div>
       </form>

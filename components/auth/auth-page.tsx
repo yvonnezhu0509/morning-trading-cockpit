@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ChartNoAxesCombined, CircleAlert } from "lucide-react";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { SignUpForm } from "@/components/auth/sign-up-form";
+import { LanguageSelector } from "@/components/i18n/language-selector";
+import { useTranslation } from "@/hooks/use-translation";
 
 type AuthMode = "sign-in" | "sign-up";
 
@@ -13,9 +15,13 @@ type AuthPageProps = {
 
 export function AuthPage({ initialError }: AuthPageProps) {
   const [mode, setMode] = useState<AuthMode>("sign-in");
+  const { t } = useTranslation();
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f5f7f8] px-5 py-10 sm:px-8">
+    <main className="relative flex min-h-screen items-center justify-center bg-[#f5f7f8] px-5 py-16 sm:px-8">
+      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+        <LanguageSelector />
+      </div>
       <div className="w-full max-w-[460px]">
         <div className="flex items-center justify-center gap-3">
           <span className="flex size-11 items-center justify-center rounded-xl bg-teal-700 text-white">
@@ -29,21 +35,21 @@ export function AuthPage({ initialError }: AuthPageProps) {
         <section aria-labelledby="auth-heading" className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
           <div className="text-center">
             <h1 id="auth-heading" className="text-2xl font-semibold tracking-[-0.03em] text-slate-950">
-              欢迎回来
+              {t("auth.welcome")}
             </h1>
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              登录后继续你的盘前研究与交易准备。
+              {t("auth.description")}
             </p>
           </div>
 
           {initialError === "confirmation_failed" ? (
             <div role="alert" className="mt-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
               <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
-              <p>邮箱确认失败或链接已失效，请重新注册或获取新的确认邮件。</p>
+              <p>{t("auth.confirmationFailed")}</p>
             </div>
           ) : null}
 
-          <div role="tablist" aria-label="认证方式" className="mt-7 grid grid-cols-2 border-b border-slate-200">
+          <div role="tablist" aria-label={t("auth.tabsAria")} className="mt-7 grid grid-cols-2 border-b border-slate-200">
             <button
               id="sign-in-tab"
               type="button"
@@ -57,7 +63,7 @@ export function AuthPage({ initialError }: AuthPageProps) {
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              登录
+              {t("auth.signIn")}
             </button>
             <button
               id="sign-up-tab"
@@ -72,7 +78,7 @@ export function AuthPage({ initialError }: AuthPageProps) {
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              创建账户
+              {t("auth.signUp")}
             </button>
           </div>
 
@@ -80,7 +86,7 @@ export function AuthPage({ initialError }: AuthPageProps) {
         </section>
 
         <p className="mt-5 text-center text-xs leading-5 text-slate-400">
-          个人盘前研究与交易准备工作区
+          {t("auth.workspaceTagline")}
         </p>
       </div>
     </main>

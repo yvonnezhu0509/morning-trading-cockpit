@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { AuthPage } from "@/components/auth/auth-page";
+import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE_NAME } from "@/i18n/config";
+import { getDictionary } from "@/i18n/get-dictionary";
 
-export const metadata: Metadata = {
-  title: "登录 | Morning Trading Cockpit",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE_NAME)?.value;
+  const locale = isLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE;
+  return { title: getDictionary(locale)["auth.metadataTitle"] };
+}
 
 type LoginPageProps = {
   searchParams: Promise<{ error?: string | string[] }>;

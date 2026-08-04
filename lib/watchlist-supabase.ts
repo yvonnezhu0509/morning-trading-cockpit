@@ -1,4 +1,9 @@
 import { createClient } from "@/lib/supabase/client";
+import {
+  getQueryErrorText,
+  isQueryNetworkError,
+  type AppErrorCode,
+} from "@/lib/app-errors";
 import { isValidTicker, normalizeTicker, STARTER_WATCHLIST } from "@/lib/watchlist";
 import {
   WATCHLIST_SECTORS,
@@ -46,13 +51,6 @@ type WatchlistMutablePayload = {
   sort_order: number;
 };
 
-export type WatchlistErrorKind =
-  | "duplicate"
-  | "authentication"
-  | "validation"
-  | "network"
-  | "database";
-
 type SupabaseQueryError = {
   code?: unknown;
   message?: unknown;
@@ -60,17 +58,9 @@ type SupabaseQueryError = {
   hint?: unknown;
 };
 
-type DatabaseErrorMessages = {
-  network: string;
-  database: string;
-};
-
 export class WatchlistError extends Error {
-  constructor(
-    message: string,
-    readonly kind: WatchlistErrorKind,
-  ) {
-    super(message);
+  constructor(readonly code: AppErrorCode) {
+    super(code);
     this.name = "WatchlistError";
   }
 }
@@ -141,15 +131,15 @@ function mapWatchlistInputToPayload(input: WatchlistItemInput): WatchlistMutable
   const ticker = normalizeTicker(input.ticker);
 
   if (!ticker || !isValidTicker(ticker)) {
-    throw new WatchlistError("请输入有效的 ticker。", "validation");
+    throw new WatchlistError("INVALID_TICKER");
   }
 
   if (!isWatchlistSector(input.sector) || !isWatchlistPriority(input.priority)) {
-    throw new WatchlistError("板块或优先级无效，未保存该股票。", "validation");
+    throw new WatchlistError("INVALID_WATCHLIST_INPUT");
   }
 
   if (!Number.isInteger(input.sortOrder)) {
-    throw new WatchlistError("排序值必须是整数。", "validation");
+    throw new WatchlistError("INVALID_SORT_ORDER");
   }
 
   return {
@@ -164,31 +154,25 @@ function mapWatchlistInputToPayload(input: WatchlistItemInput): WatchlistMutable
   };
 }
 
-function mapRows(data: unknown, message: string): WatchlistItem[] {
+function mapRows(data: unknown, errorCode: AppErrorCode): WatchlistItem[] {
   if (!Array.isArray(data) || !data.every(isWatchlistRow)) {
-    throw new WatchlistError(message, "database");
+    throw new WatchlistError(errorCode);
   }
 
   return data.map(mapWatchlistRow);
 }
 
-function mapOneRow(data: unknown, message: string): WatchlistItem {
+function mapOneRow(data: unknown, errorCode: AppErrorCode): WatchlistItem {
   if (!isWatchlistRow(data)) {
-    throw new WatchlistError(message, "database");
+    throw new WatchlistError(errorCode);
   }
 
   return mapWatchlistRow(data);
 }
 
-function getErrorText(error: SupabaseQueryError | null): string {
-  return [error?.message, error?.details, error?.hint]
-    .filter((value): value is string => typeof value === "string")
-    .join("\n");
-}
-
 function isDuplicateTickerError(error: SupabaseQueryError | null): boolean {
   const code = typeof error?.code === "string" ? error.code.trim() : String(error?.code ?? "");
-  const context = getErrorText(error);
+  const context = getQueryErrorText(error);
 
   return (
     code === "23505" &&
@@ -197,34 +181,23 @@ function isDuplicateTickerError(error: SupabaseQueryError | null): boolean {
   );
 }
 
-function isNetworkError(error: SupabaseQueryError | null): boolean {
-  const code = typeof error?.code === "string" ? error.code.trim() : String(error?.code ?? "");
-  if (code) {
-    return false;
-  }
-
-  return /fetcherror|failed to fetch|fetch failed|networkerror|network request failed|load failed/i.test(
-    getErrorText(error),
-  );
-}
-
 function throwDatabaseError(
   error: SupabaseQueryError | null,
-  messages: DatabaseErrorMessages,
+  operationCode: AppErrorCode,
 ): never {
   if (isDuplicateTickerError(error)) {
-    throw new WatchlistError("该股票已存在于关注列表中", "duplicate");
+    throw new WatchlistError("DUPLICATE_TICKER");
   }
 
   if (String(error?.code ?? "").trim() === "42501") {
-    throw new WatchlistError("没有权限执行该操作，请重新登录后重试。", "authentication");
+    throw new WatchlistError("AUTH_REQUIRED");
   }
 
-  if (isNetworkError(error)) {
-    throw new WatchlistError(messages.network, "network");
+  if (isQueryNetworkError(error)) {
+    throw new WatchlistError("NETWORK_ERROR");
   }
 
-  throw new WatchlistError(messages.database, "database");
+  throw new WatchlistError(operationCode);
 }
 
 async function getAuthenticatedClient() {
@@ -232,11 +205,11 @@ async function getAuthenticatedClient() {
   const { data, error } = await supabase.auth.getUser();
 
   if (error) {
-    throw new WatchlistError("无法确认登录状态，请检查网络后重试。", "authentication");
+    throw new WatchlistError("NETWORK_ERROR");
   }
 
   if (!data.user) {
-    throw new WatchlistError("登录状态已失效，请重新登录。", "authentication");
+    throw new WatchlistError("AUTH_REQUIRED");
   }
 
   return { supabase, userId: data.user.id };
@@ -254,13 +227,10 @@ export async function listWatchlistItems(): Promise<WatchlistItem[]> {
     .order("ticker", { ascending: true });
 
   if (error) {
-    throwDatabaseError(error, {
-      network: "无法加载关注列表，请检查网络后重试。",
-      database: "无法加载关注列表，请稍后重试。",
-    });
+    throwDatabaseError(error, "LOAD_FAILED");
   }
 
-  return mapRows(data, "关注列表数据格式异常，请稍后重试。");
+  return mapRows(data, "LOAD_FAILED");
 }
 
 export async function createWatchlistItem(
@@ -278,13 +248,10 @@ export async function createWatchlistItem(
     .single();
 
   if (error) {
-    throwDatabaseError(error, {
-      network: "添加股票失败，请检查网络后重试。",
-      database: "添加股票失败，数据库暂时无法完成保存，请稍后重试。",
-    });
+    throwDatabaseError(error, "CREATE_FAILED");
   }
 
-  return mapOneRow(data, "股票已添加，但返回的数据格式异常。请重新加载页面。");
+  return mapOneRow(data, "CREATE_FAILED");
 }
 
 export async function updateWatchlistItem(
@@ -305,17 +272,14 @@ export async function updateWatchlistItem(
     .maybeSingle();
 
   if (error) {
-    throwDatabaseError(error, {
-      network: "更新股票失败，请检查网络后重试。",
-      database: "更新股票失败，数据库暂时无法完成保存，请稍后重试。",
-    });
+    throwDatabaseError(error, "UPDATE_FAILED");
   }
 
   if (!data) {
-    throw new WatchlistError("没有找到该股票，或你无权更新它。", "database");
+    throw new WatchlistError("UPDATE_FAILED");
   }
 
-  return mapOneRow(data, "股票已更新，但返回的数据格式异常。请重新加载页面。");
+  return mapOneRow(data, "UPDATE_FAILED");
 }
 
 export async function setWatchlistItemActive(
@@ -332,17 +296,14 @@ export async function setWatchlistItemActive(
     .maybeSingle();
 
   if (error) {
-    throwDatabaseError(error, {
-      network: "启用状态更新失败，请检查网络后重试。",
-      database: "启用状态更新失败，数据库暂时无法完成操作，请稍后重试。",
-    });
+    throwDatabaseError(error, "UPDATE_FAILED");
   }
 
   if (!data) {
-    throw new WatchlistError("没有找到该股票，或你无权更新它。", "database");
+    throw new WatchlistError("UPDATE_FAILED");
   }
 
-  return mapOneRow(data, "状态已更新，但返回的数据格式异常。请重新加载页面。");
+  return mapOneRow(data, "UPDATE_FAILED");
 }
 
 export async function deleteWatchlistItem(id: string): Promise<void> {
@@ -355,14 +316,11 @@ export async function deleteWatchlistItem(id: string): Promise<void> {
     .select("id");
 
   if (error) {
-    throwDatabaseError(error, {
-      network: "删除股票失败，请检查网络后重试。",
-      database: "删除股票失败，数据库暂时无法完成操作，请稍后重试。",
-    });
+    throwDatabaseError(error, "DELETE_FAILED");
   }
 
   if (!data || data.length === 0) {
-    throw new WatchlistError("没有找到该股票，或你无权删除它。", "database");
+    throw new WatchlistError("DELETE_FAILED");
   }
 }
 
@@ -393,13 +351,10 @@ export async function createStarterWatchlist(): Promise<StarterWatchlistResult> 
     .select(WATCHLIST_COLUMNS);
 
   if (error) {
-    throwDatabaseError(error, {
-      network: "起始关注列表导入失败，请检查网络后重试。",
-      database: "起始关注列表导入失败，数据库暂时无法完成操作，请稍后重试。",
-    });
+    throwDatabaseError(error, "CREATE_FAILED");
   }
 
-  const createdItems = mapRows(data, "导入成功，但返回的数据格式异常。请重新加载页面。");
+  const createdItems = mapRows(data, "CREATE_FAILED");
 
   return {
     createdItems,

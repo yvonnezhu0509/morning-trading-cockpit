@@ -3,12 +3,30 @@ import type {
   WatchlistItemInput,
   WatchlistPriority,
 } from "@/types/watchlist";
+import type { TranslationKey } from "@/i18n/get-dictionary";
 
 export const WATCHLIST_PRIORITY_OPTIONS = [
-  { value: "A", label: "A：每天重点扫描" },
-  { value: "B", label: "B：常规关注" },
-  { value: "C", label: "C：仅重大事件时重点展示" },
-] as const satisfies ReadonlyArray<{ value: WatchlistPriority; label: string }>;
+  { value: "A", labelKey: "watchlist.priority.A" },
+  { value: "B", labelKey: "watchlist.priority.B" },
+  { value: "C", labelKey: "watchlist.priority.C" },
+] as const satisfies ReadonlyArray<{ value: WatchlistPriority; labelKey: TranslationKey }>;
+
+export const WATCHLIST_SECTOR_LABEL_KEYS = {
+  Semiconductors: "sector.Semiconductors",
+  "Memory & Storage": "sector.Memory & Storage",
+  "Semiconductor Equipment": "sector.Semiconductor Equipment",
+  "Enterprise Software": "sector.Enterprise Software",
+  Cybersecurity: "sector.Cybersecurity",
+  "Megacap Technology": "sector.Megacap Technology",
+  "Consumer Internet": "sector.Consumer Internet",
+  Consumer: "sector.Consumer",
+  "Fintech & Payments": "sector.Fintech & Payments",
+  "Automotive & AI": "sector.Automotive & AI",
+  Healthcare: "sector.Healthcare",
+  Financials: "sector.Financials",
+  "Macro / ETF": "sector.Macro / ETF",
+  Other: "sector.Other",
+} as const satisfies Record<WatchlistItemInput["sector"], TranslationKey>;
 
 export const STARTER_WATCHLIST = [
   ["NVDA", "NVIDIA", "Semiconductors", "AI Compute", "A"],

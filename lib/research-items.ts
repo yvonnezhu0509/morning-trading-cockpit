@@ -5,6 +5,7 @@ import type {
   ResearchSector,
   ResearchStatus,
 } from "@/types/research";
+import type { TranslationKey } from "@/i18n/get-dictionary";
 
 const RESEARCH_ITEM_TYPE_TO_DATABASE = {
   "user-observation": "user_observation",
@@ -21,38 +22,38 @@ const DATABASE_TO_RESEARCH_ITEM_TYPE = {
 } as const satisfies Record<ResearchItemDatabaseType, ResearchItemType>;
 
 export const RESEARCH_TYPE_OPTIONS = [
-  { value: "user-observation", label: "User Observation：个人观察" },
-  { value: "user-hypothesis", label: "User Hypothesis：个人假设" },
-  { value: "reported-claim", label: "Reported Claim：外部来源陈述" },
-  { value: "question-for-ai", label: "Question for AI：希望 AI 核验的问题" },
-] as const satisfies ReadonlyArray<{ value: ResearchItemType; label: string }>;
+  { value: "user-observation", labelKey: "research.type.user-observation" },
+  { value: "user-hypothesis", labelKey: "research.type.user-hypothesis" },
+  { value: "reported-claim", labelKey: "research.type.reported-claim" },
+  { value: "question-for-ai", labelKey: "research.type.question-for-ai" },
+] as const satisfies ReadonlyArray<{ value: ResearchItemType; labelKey: TranslationKey }>;
 
 export const RESEARCH_SECTOR_OPTIONS = [
-  { value: "semiconductors", label: "Semiconductors" },
-  { value: "memory-storage", label: "Memory & Storage" },
-  { value: "semiconductor-equipment", label: "Semiconductor Equipment" },
-  { value: "enterprise-software", label: "Enterprise Software" },
-  { value: "cybersecurity", label: "Cybersecurity" },
-  { value: "megacap-technology", label: "Megacap Technology" },
-  { value: "consumer", label: "Consumer" },
-  { value: "fintech-payments", label: "Fintech & Payments" },
-  { value: "healthcare", label: "Healthcare" },
-  { value: "macro-market", label: "Macro / Market" },
-  { value: "other", label: "Other" },
-] as const satisfies ReadonlyArray<{ value: ResearchSector; label: string }>;
+  { value: "semiconductors", labelKey: "research.sector.semiconductors" },
+  { value: "memory-storage", labelKey: "research.sector.memory-storage" },
+  { value: "semiconductor-equipment", labelKey: "research.sector.semiconductor-equipment" },
+  { value: "enterprise-software", labelKey: "research.sector.enterprise-software" },
+  { value: "cybersecurity", labelKey: "research.sector.cybersecurity" },
+  { value: "megacap-technology", labelKey: "research.sector.megacap-technology" },
+  { value: "consumer", labelKey: "research.sector.consumer" },
+  { value: "fintech-payments", labelKey: "research.sector.fintech-payments" },
+  { value: "healthcare", labelKey: "research.sector.healthcare" },
+  { value: "macro-market", labelKey: "research.sector.macro-market" },
+  { value: "other", labelKey: "research.sector.other" },
+] as const satisfies ReadonlyArray<{ value: ResearchSector; labelKey: TranslationKey }>;
 
 export const RESEARCH_DIRECTION_OPTIONS = [
-  { value: "bullish", label: "Bullish" },
-  { value: "bearish", label: "Bearish" },
-  { value: "mixed", label: "Mixed" },
-  { value: "neutral", label: "Neutral" },
-  { value: "unclear", label: "Unclear" },
-] as const satisfies ReadonlyArray<{ value: ResearchDirection; label: string }>;
+  { value: "bullish", labelKey: "research.direction.bullish" },
+  { value: "bearish", labelKey: "research.direction.bearish" },
+  { value: "mixed", labelKey: "research.direction.mixed" },
+  { value: "neutral", labelKey: "research.direction.neutral" },
+  { value: "unclear", labelKey: "research.direction.unclear" },
+] as const satisfies ReadonlyArray<{ value: ResearchDirection; labelKey: TranslationKey }>;
 
 export const RESEARCH_STATUS_OPTIONS = [
-  { value: "unreviewed", label: "待核验" },
-  { value: "reviewed", label: "已查看" },
-] as const satisfies ReadonlyArray<{ value: ResearchStatus; label: string }>;
+  { value: "unreviewed", labelKey: "research.status.unreviewed" },
+  { value: "reviewed", labelKey: "research.status.reviewed" },
+] as const satisfies ReadonlyArray<{ value: ResearchStatus; labelKey: TranslationKey }>;
 
 const researchItemTypes = new Set<ResearchItemType>(RESEARCH_TYPE_OPTIONS.map((option) => option.value));
 const researchItemDatabaseTypes = new Set<ResearchItemDatabaseType>(
@@ -130,14 +131,14 @@ export function normalizeTickers(value: string): string[] {
   return normalizeTickerList(value.split(/[,，]/));
 }
 
-export function getResearchTypeLabel(type: ResearchItemType): string {
-  return RESEARCH_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type;
+export function getResearchTypeLabelKey(type: ResearchItemType): TranslationKey {
+  return RESEARCH_TYPE_OPTIONS.find((option) => option.value === type)?.labelKey ?? "research.type.user-observation";
 }
 
-export function getResearchSectorLabel(sector: ResearchSector): string {
-  return RESEARCH_SECTOR_OPTIONS.find((option) => option.value === sector)?.label ?? sector;
+export function getResearchSectorLabelKey(sector: ResearchSector): TranslationKey {
+  return RESEARCH_SECTOR_OPTIONS.find((option) => option.value === sector)?.labelKey ?? "research.sector.other";
 }
 
-export function getResearchDirectionLabel(direction: ResearchDirection): string {
-  return RESEARCH_DIRECTION_OPTIONS.find((option) => option.value === direction)?.label ?? direction;
+export function getResearchDirectionLabelKey(direction: ResearchDirection): TranslationKey {
+  return RESEARCH_DIRECTION_OPTIONS.find((option) => option.value === direction)?.labelKey ?? "research.direction.unclear";
 }

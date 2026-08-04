@@ -15,25 +15,29 @@ import {
   UserRound,
 } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { LanguageSelector } from "@/components/i18n/language-selector";
+import { useTranslation } from "@/hooks/use-translation";
+import type { TranslationKey } from "@/i18n/get-dictionary";
 
 const navigation = [
-  { name: "Today", href: "/", icon: LayoutDashboard },
-  { name: "Research Inbox", href: "/research-inbox", icon: Newspaper },
-  { name: "Premarket Plan", href: "/premarket-plan", icon: ClipboardList },
-  { name: "Watchlist", href: "/watchlist", icon: Star },
-  { name: "Stock Detail", href: "/stock-detail", icon: FileSearch },
-  { name: "Playbook", href: "/playbook", icon: BookOpen },
-  { name: "Trade Journal", href: "/trade-journal", icon: NotebookPen },
-  { name: "Settings", href: "/settings", icon: Settings },
-] as const;
+  { nameKey: "nav.today", href: "/", icon: LayoutDashboard },
+  { nameKey: "nav.researchInbox", href: "/research-inbox", icon: Newspaper },
+  { nameKey: "nav.premarketPlan", href: "/premarket-plan", icon: ClipboardList },
+  { nameKey: "nav.watchlist", href: "/watchlist", icon: Star },
+  { nameKey: "nav.stockDetail", href: "/stock-detail", icon: FileSearch },
+  { nameKey: "nav.playbook", href: "/playbook", icon: BookOpen },
+  { nameKey: "nav.tradeJournal", href: "/trade-journal", icon: NotebookPen },
+  { nameKey: "nav.settings", href: "/settings", icon: Settings },
+] as const satisfies ReadonlyArray<{ nameKey: TranslationKey; href: string; icon: typeof LayoutDashboard }>;
 
 export function SidebarNav() {
   const pathname = usePathname();
+  const { t } = useTranslation();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-20 flex w-[72px] flex-col border-r border-slate-200 bg-white md:w-60">
       <div className="flex h-24 items-center px-4 md:h-32 md:px-7">
-        <Link href="/" className="flex items-center gap-3" aria-label="Morning Trading Cockpit 首页">
+        <Link href="/" className="flex items-center gap-3" aria-label={t("nav.homeAria")}>
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white">
             <ChartNoAxesCombined aria-hidden="true" className="size-5" strokeWidth={1.8} />
           </span>
@@ -45,18 +49,19 @@ export function SidebarNav() {
         </Link>
       </div>
 
-      <nav aria-label="主导航" className="min-h-0 flex-1 overflow-y-auto px-3 py-2 md:px-4">
+      <nav aria-label={t("nav.mainAria")} className="min-h-0 flex-1 overflow-y-auto px-3 py-2 md:px-4">
         <ul className="space-y-1">
           {navigation.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
+            const name = t(item.nameKey);
 
             return (
               <li key={item.href}>
                 <Link
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
-                  title={item.name}
+                  title={name}
                   className={`flex h-11 items-center justify-center gap-3 rounded-lg text-sm font-medium transition-colors md:justify-start md:px-3 ${
                     isActive
                       ? "bg-teal-50 text-teal-800"
@@ -64,7 +69,7 @@ export function SidebarNav() {
                   }`}
                 >
                   <Icon aria-hidden="true" className="size-[19px] shrink-0" strokeWidth={1.75} />
-                  <span className="hidden md:block">{item.name}</span>
+                  <span className="hidden md:block">{name}</span>
                 </Link>
               </li>
             );
@@ -73,13 +78,16 @@ export function SidebarNav() {
       </nav>
 
       <div className="border-t border-slate-200 p-3 md:p-4">
+        <div className="mb-2 flex justify-center md:block">
+          <LanguageSelector collapsed />
+        </div>
         <div className="flex items-center justify-center gap-3 rounded-xl py-2 md:justify-start md:px-2">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
             <UserRound aria-hidden="true" className="size-[18px]" strokeWidth={1.75} />
           </span>
           <div className="hidden min-w-0 md:block">
             <p className="truncate text-sm font-medium text-slate-900">Yvonne</p>
-            <p className="mt-0.5 truncate text-xs text-slate-500">Personal workspace</p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">{t("nav.personalWorkspace")}</p>
           </div>
         </div>
         <SignOutButton />
