@@ -14,6 +14,9 @@ export const ERROR_TRANSLATION_KEYS = {
   INVALID_TICKER: "error.INVALID_TICKER",
   INVALID_WATCHLIST_INPUT: "error.INVALID_WATCHLIST_INPUT",
   INVALID_SORT_ORDER: "error.INVALID_SORT_ORDER",
+  INVALID_PLAN_DATE: "error.INVALID_PLAN_DATE",
+  PLAN_NOT_FOUND: "error.PLAN_NOT_FOUND",
+  PLAN_FROZEN: "error.PLAN_FROZEN",
 } as const satisfies Record<string, TranslationKey>;
 
 export type AppErrorCode = keyof typeof ERROR_TRANSLATION_KEYS;

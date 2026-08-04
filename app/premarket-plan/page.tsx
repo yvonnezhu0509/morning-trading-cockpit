@@ -1,5 +1,6 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { PremarketPlanPage as PremarketPlanWorkspace } from "@/components/premarket/premarket-plan-page";
+import { getPacificPlanDate } from "@/lib/premarket-plan";
 
 export default function PremarketPlanPage() {
-  return <PlaceholderPage titleKey="nav.premarketPlan" />;
+  return <PremarketPlanWorkspace initialPlanDate={getPacificPlanDate()} />;
 }
