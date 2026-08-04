@@ -17,9 +17,19 @@ export const ERROR_TRANSLATION_KEYS = {
   INVALID_PLAN_DATE: "error.INVALID_PLAN_DATE",
   PLAN_NOT_FOUND: "error.PLAN_NOT_FOUND",
   PLAN_FROZEN: "error.PLAN_FROZEN",
+  NEWS_PROVIDER_NOT_CONFIGURED: "error.NEWS_PROVIDER_NOT_CONFIGURED",
+  WATCHLIST_EMPTY: "error.WATCHLIST_EMPTY",
+  NEWS_PROVIDER_RATE_LIMITED: "error.NEWS_PROVIDER_RATE_LIMITED",
+  NEWS_PROVIDER_UNAVAILABLE: "error.NEWS_PROVIDER_UNAVAILABLE",
+  NEWS_SCAN_FAILED: "error.NEWS_SCAN_FAILED",
+  NEWS_LOAD_FAILED: "error.NEWS_LOAD_FAILED",
 } as const satisfies Record<string, TranslationKey>;
 
 export type AppErrorCode = keyof typeof ERROR_TRANSLATION_KEYS;
+
+export function isAppErrorCode(value: unknown): value is AppErrorCode {
+  return typeof value === "string" && value in ERROR_TRANSLATION_KEYS;
+}
 
 type QueryErrorShape = {
   code?: unknown;

@@ -2,19 +2,12 @@ import type {
   PremarketCompleteness,
   PremarketPlanItem,
 } from "@/types/premarket-plan";
+import { getPacificDate, PACIFIC_TIME_ZONE } from "@/lib/pacific-date";
 
-export const PACIFIC_TIME_ZONE = "America/Los_Angeles";
+export { PACIFIC_TIME_ZONE };
 
 export function getPacificPlanDate(date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: PACIFIC_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-
-  return `${values.year}-${values.month}-${values.day}`;
+  return getPacificDate(date);
 }
 
 export function isValidPlanDate(value: string): boolean {
