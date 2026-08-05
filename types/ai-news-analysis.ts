@@ -46,6 +46,26 @@ export type AiNewsNovelty = (typeof AI_NEWS_NOVELTIES)[number];
 export type AiNewsExpectedVolatility =
   (typeof AI_NEWS_EXPECTED_VOLATILITIES)[number];
 
+export type AiNewsAnalysisLocale = "en-US" | "zh-CN";
+
+export type AiNewsAnalysisOutput = {
+  event_type: string;
+  summary: string;
+  what_changed: string;
+  trading_relevance: string;
+  direction: AiNewsDirection;
+  importance_score: number;
+  confidence_score: number;
+  time_horizon: AiNewsTimeHorizon;
+  novelty: AiNewsNovelty;
+  expected_volatility: AiNewsExpectedVolatility;
+  affected_tickers: string[];
+  facts: string[];
+  inferences: string[];
+  risks: string[];
+  needs_review: boolean;
+};
+
 export type AiNewsJsonValue =
   | string
   | number
@@ -81,7 +101,7 @@ export type AiNewsAnalysis = {
   status: AiNewsAnalysisStatus;
   model: string;
   prompt_version: string;
-  analysis_locale: string;
+  analysis_locale: AiNewsAnalysisLocale;
   event_type: string | null;
   summary: string | null;
   what_changed: string | null;
@@ -93,9 +113,9 @@ export type AiNewsAnalysis = {
   novelty: AiNewsNovelty | null;
   expected_volatility: AiNewsExpectedVolatility | null;
   affected_tickers: string[];
-  facts: AiNewsJsonValue[];
-  inferences: AiNewsJsonValue[];
-  risks: AiNewsJsonValue[];
+  facts: string[];
+  inferences: string[];
+  risks: string[];
   needs_review: boolean;
   input_hash: string;
   input_tokens: number;

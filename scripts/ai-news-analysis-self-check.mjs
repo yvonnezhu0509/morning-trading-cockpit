@@ -1,0 +1,255 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createAiNewsInputHash } from "../lib/ai-news-analysis/input-hash.ts";
+import {
+  AI_NEWS_EVENT_TYPES,
+  NEWS_ANALYSIS_PROMPT_VERSION,
+} from "../lib/ai-news-analysis/constants.ts";
+import {
+  groundAffectedTickers,
+  hasCandidateTickerLeakage,
+  normalizeCompanyNameForMatching,
+} from "../lib/ai-news-analysis/grounding.ts";
+import { validateAnalysisLanguage } from "../lib/ai-news-analysis/language-validator.ts";
+import {
+  normalizeTickerSymbols,
+  validateAiNewsAnalysisOutput,
+} from "../lib/ai-news-analysis/validator.ts";
+
+const validOutput = {
+  event_type: "company_guidance",
+  summary: "The company updated its quarterly outlook.",
+  what_changed: "Guidance changed from the prior outlook.",
+  trading_relevance: "The update may affect premarket expectations.",
+  direction: "mixed",
+  importance_score: 72,
+  confidence_score: 80,
+  time_horizon: "one_to_three_days",
+  novelty: "new_development",
+  expected_volatility: "medium",
+  affected_tickers: ["mu", " MU ", "WDC"],
+  facts: ["Guidance was updated."],
+  inferences: ["Expectations may reset."],
+  risks: ["The supplied summary lacks detailed figures."],
+  needs_review: false,
+};
+
+const validResult = validateAiNewsAnalysisOutput(validOutput);
+assert.equal(validResult.ok, true, "validator should accept a valid structured result");
+assert.deepEqual(
+  validResult.ok ? validResult.value.affected_tickers : [],
+  ["MU", "WDC"],
+  "validator should normalize and deduplicate tickers",
+);
+
+assert.equal(
+  validateAiNewsAnalysisOutput({ ...validOutput, direction: "positive" }).ok,
+  false,
+  "validator should reject an invalid enum",
+);
+assert.equal(
+  validateAiNewsAnalysisOutput({ ...validOutput, importance_score: 72.5 }).ok,
+  false,
+  "validator should reject a non-integer score",
+);
+assert.equal(
+  validateAiNewsAnalysisOutput({ ...validOutput, facts: ["fact", 3] }).ok,
+  false,
+  "validator should reject non-string array items",
+);
+assert.deepEqual(
+  normalizeTickerSymbols([" mu ", "MU", "wdc", "bad ticker", ""]),
+  ["MU", "WDC"],
+  "ticker normalization should trim, uppercase, filter, and deduplicate",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "The Smartest Growth ETF to Buy Right Now -- and It's Up 50% in 2026",
+    summary: "Semiconductor stocks are 20% off of their highs. That might not be a bad thing.",
+    candidateTickers: ["GOOGL", "META", "NVDA"],
+    tickerCompanyNames: [
+      { ticker: "GOOGL", companyName: "Alphabet Inc. Class A" },
+      { ticker: "META", companyName: "Meta Platforms, Inc." },
+      { ticker: "NVDA", companyName: "NVIDIA Corporation" },
+    ],
+  }),
+  [],
+  "unsupported GOOGL, META, and NVDA metadata must ground to an empty array",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "NVIDIA introduces a new data-center product",
+    summary: "The launch was announced before the market open.",
+    candidateTickers: ["NVDA", "META"],
+    tickerCompanyNames: [
+      { ticker: "NVDA", companyName: "NVIDIA Corporation" },
+      { ticker: "META", companyName: "Meta Platforms, Inc." },
+    ],
+  }),
+  ["NVDA"],
+  "an explicit normalized company name should retain its ticker",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "NVDA announces an updated outlook",
+    summary: "The company disclosed the change today.",
+    candidateTickers: ["NVDA"],
+    tickerCompanyNames: [],
+  }),
+  ["NVDA"],
+  "an independent ticker token should retain the ticker",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "Metadata tooling expands for developers",
+    summary: "The product supports additional formats.",
+    candidateTickers: ["META"],
+    tickerCompanyNames: [{ ticker: "META", companyName: "Meta Platforms, Inc." }],
+  }),
+  [],
+  "ticker characters inside an ordinary word must not match",
+);
+[
+  "NVIDIA Inc.",
+  "NVIDIA Incorporated",
+  "NVIDIA Corp.",
+  "NVIDIA Corporation",
+  "NVIDIA Ltd.",
+  "NVIDIA Limited",
+  "NVIDIA PLC",
+  "NVIDIA Corporation Class A",
+  "NVIDIA Inc. Class B",
+].forEach((companyName) => {
+  assert.equal(
+    normalizeCompanyNameForMatching(companyName),
+    "nvidia",
+    `common suffixes should be removed from ${companyName}`,
+  );
+});
+
+const validChineseOutput = {
+  ...validOutput,
+  summary: "公司更新了季度业绩指引。",
+  what_changed: "公司正式调整了此前发布的季度展望。",
+  trading_relevance: "这项变化可能影响盘前预期和短期交易准备。",
+  facts: ["公司在摘要中明确表示已更新指引。"],
+  inferences: ["市场预期可能因此重新调整。"],
+  risks: ["目前只有标题和简短摘要，缺少具体数字。"],
+};
+assert.equal(
+  validateAnalysisLanguage(validChineseOutput, "zh-CN"),
+  true,
+  "a Simplified Chinese result should pass zh-CN language validation",
+);
+assert.equal(
+  validateAnalysisLanguage(validOutput, "zh-CN"),
+  false,
+  "an English result should fail zh-CN language validation",
+);
+assert.equal(
+  validateAnalysisLanguage(validOutput, "en-US"),
+  true,
+  "an English result should pass en-US language validation",
+);
+assert.equal(
+  hasCandidateTickerLeakage({
+    output: {
+      ...validOutput,
+      summary: "The mention of GOOGL, META, and NVDA suggests broad sector exposure.",
+    },
+    candidateTickers: ["GOOGL", "META", "NVDA"],
+    groundedTickers: [],
+    tickerCompanyNames: [],
+  }),
+  true,
+  "unsupported candidate ticker mentions in free text should be detected",
+);
+
+const promptSource = readFileSync(
+  new URL("../lib/ai-news-analysis/prompt.ts", import.meta.url),
+  "utf8",
+);
+const schemaSource = readFileSync(
+  new URL("../lib/ai-news-analysis/schema.ts", import.meta.url),
+  "utf8",
+);
+assert.equal(
+  NEWS_ANALYSIS_PROMPT_VERSION,
+  "news-analysis-v3",
+  "prompt version must invalidate v2 cache entries",
+);
+assert.match(
+  promptSource,
+  /candidate association labels[\s\S]*Never include a ticker[\s\S]*solely because it appears in input metadata/i,
+  "prompt must treat ticker metadata as candidates rather than confirmed affected assets",
+);
+assert.match(
+  promptSource,
+  /must not appear in summary, facts, inferences, risks, what_changed, or trading_relevance[\s\S]*The mention of GOOGL, META, and NVDA suggests/i,
+  "prompt must forbid candidate ticker leakage into every free-text field",
+);
+assert.match(
+  promptSource,
+  /For zh-CN[\s\S]*must be written in Simplified Chinese[\s\S]*For en-US[\s\S]*must be written in English/i,
+  "prompt must specify locale for all free-text fields",
+);
+assert.match(
+  promptSource,
+  /Source name, publication time, source URL, candidate ticker metadata[\s\S]*must never appear in facts/i,
+  "prompt must exclude source, date, URL, and ticker metadata from facts",
+);
+assert.match(
+  promptSource,
+  /opinion, listicles, ETF recommendations[\s\S]*not sufficient for bullish/i,
+  "prompt must not turn opinion or listicle recommendations into bullish direction",
+);
+assert.match(
+  promptSource,
+  /score importance and confidence independently[\s\S]*Low importance must not automatically cause low confidence/i,
+  "prompt must keep importance and confidence as independent scoring dimensions",
+);
+assert.ok(
+  [
+    "company_earnings",
+    "company_guidance",
+    "market_commentary",
+    "etf_or_stock_recommendation",
+    "promotional_content",
+    "unclear",
+  ].every((eventType) => AI_NEWS_EVENT_TYPES.includes(eventType)),
+  "standard event_type labels must be registered",
+);
+assert.match(
+  schemaSource,
+  /Candidate input ticker metadata must not be mechanically copied/i,
+  "schema descriptions must reinforce candidate ticker handling",
+);
+assert.match(
+  schemaSource,
+  /Low importance does not imply low confidence/i,
+  "schema descriptions must distinguish importance from confidence",
+);
+
+const hashInput = {
+  title: "Memory maker updates guidance",
+  summary: "A concise database summary.",
+  sourceName: "Example Wire",
+  sourceUrl: "https://example.com/news/1",
+  publishedAt: "2026-08-05T01:00:00.000Z",
+  tickers: ["MU", "WDC"],
+  tickerCompanyNames: [
+    { ticker: "MU", companyName: "Micron Technology, Inc." },
+    { ticker: "WDC", companyName: "Western Digital Corporation" },
+  ],
+  category: "company",
+  model: "gpt-4.1-mini",
+  promptVersion: "news-analysis-v3",
+  analysisLocale: "en-US",
+};
+const firstHash = createAiNewsInputHash(hashInput);
+const secondHash = createAiNewsInputHash({ ...hashInput, tickers: ["WDC", "MU"] });
+const changedHash = createAiNewsInputHash({ ...hashInput, summary: "Changed summary." });
+assert.equal(firstHash, secondHash, "hash should be stable for equivalent ticker ordering");
+assert.notEqual(firstHash, changedHash, "hash should change when model input changes");
+
+console.log("AI news analysis pure-function self-check passed.");
