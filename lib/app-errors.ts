@@ -23,6 +23,7 @@ export const ERROR_TRANSLATION_KEYS = {
   NEWS_PROVIDER_UNAVAILABLE: "error.NEWS_PROVIDER_UNAVAILABLE",
   NEWS_SCAN_FAILED: "error.NEWS_SCAN_FAILED",
   NEWS_LOAD_FAILED: "error.NEWS_LOAD_FAILED",
+  NEWS_PAGINATION_FAILED: "error.NEWS_PAGINATION_FAILED",
 } as const satisfies Record<string, TranslationKey>;
 
 export type AppErrorCode = keyof typeof ERROR_TRANSLATION_KEYS;

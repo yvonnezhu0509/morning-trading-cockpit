@@ -1,8 +1,15 @@
 import { isQueryNetworkError, type AppErrorCode } from "@/lib/app-errors";
 import { isSafeNewsUrl } from "@/lib/news/news-normalization";
-import { getRecentNewsCutoff } from "@/lib/pacific-date";
+import { getPacificDateUtcRange, getRecentNewsCutoff } from "@/lib/pacific-date";
 import { createClient } from "@/lib/supabase/client";
-import { NEWS_SCAN_STATUSES, type NewsItem, type NewsScanRun } from "@/types/news";
+import {
+  NEWS_PAGE_SIZES,
+  NEWS_SCAN_STATUSES,
+  type NewsItem,
+  type NewsPageQuery,
+  type NewsPageResult,
+  type NewsScanRun,
+} from "@/types/news";
 
 const NEWS_ITEM_COLUMNS =
   "id,scan_run_id,provider,external_id,source_name,source_type,title,summary,url,published_at,tickers,content_hash,raw_metadata,created_at";
@@ -114,20 +121,58 @@ function mapScanRun(value: unknown): NewsScanRun | null {
   };
 }
 
-export async function listRecentNewsItems(): Promise<NewsItem[]> {
-  const { supabase, userId } = await authenticatedClient();
-  const { data, error } = await supabase
-    .from("news_items")
-    .select(NEWS_ITEM_COLUMNS)
-    .eq("user_id", userId)
-    .gte("published_at", getRecentNewsCutoff())
-    .order("published_at", { ascending: false })
-    .limit(100);
-  if (error) {
-    throw new NewsClientError(isQueryNetworkError(error) ? "NETWORK_ERROR" : "NEWS_LOAD_FAILED");
+export async function listRecentNewsItems(query: NewsPageQuery): Promise<NewsPageResult> {
+  if (
+    !Number.isInteger(query.page) ||
+    query.page < 1 ||
+    !NEWS_PAGE_SIZES.includes(query.pageSize)
+  ) {
+    throw new NewsClientError("NEWS_PAGINATION_FAILED");
   }
-  if (!Array.isArray(data)) throw new NewsClientError("NEWS_LOAD_FAILED");
-  return data.map(mapNewsItem).filter((item): item is NewsItem => item !== null);
+
+  const { supabase, userId } = await authenticatedClient();
+  const tickerFilter = query.tickerFilter.trim().toUpperCase();
+  const sourceFilter = query.sourceFilter.trim();
+  const from = (query.page - 1) * query.pageSize;
+  const to = from + query.pageSize - 1;
+  let databaseQuery = supabase
+    .from("news_items")
+    .select(NEWS_ITEM_COLUMNS, { count: "exact" })
+    .eq("user_id", userId)
+    .gte("published_at", getRecentNewsCutoff());
+
+  if (tickerFilter) {
+    databaseQuery = databaseQuery.contains("tickers", [tickerFilter]);
+  }
+  if (sourceFilter) {
+    databaseQuery = databaseQuery.ilike("source_name", `%${sourceFilter}%`);
+  }
+  if (query.onlyCurrentPacificDate) {
+    const { start, endExclusive } = getPacificDateUtcRange();
+    databaseQuery = databaseQuery
+      .gte("published_at", start)
+      .lt("published_at", endExclusive);
+  }
+
+  const { data, error, count } = await databaseQuery
+    .order("published_at", { ascending: false })
+    .range(from, to);
+  if (error) {
+    throw new NewsClientError(
+      isQueryNetworkError(error) ? "NETWORK_ERROR" : "NEWS_PAGINATION_FAILED",
+    );
+  }
+  if (!Array.isArray(data) || typeof count !== "number") {
+    throw new NewsClientError("NEWS_PAGINATION_FAILED");
+  }
+  const items = data.map(mapNewsItem).filter((item): item is NewsItem => item !== null);
+  return {
+    items,
+    totalCount: count,
+    page: query.page,
+    pageSize: query.pageSize,
+    totalPages: count === 0 ? 0 : Math.ceil(count / query.pageSize),
+  };
 }
 
 export async function getLatestNewsScanRun(): Promise<NewsScanRun | null> {

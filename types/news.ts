@@ -42,6 +42,25 @@ export type NewsItem = NormalizedNewsItem & {
   createdAt: string;
 };
 
+export const NEWS_PAGE_SIZES = [10, 20, 50] as const;
+export type NewsPageSize = (typeof NEWS_PAGE_SIZES)[number];
+
+export type NewsPageQuery = {
+  page: number;
+  pageSize: NewsPageSize;
+  tickerFilter: string;
+  sourceFilter: string;
+  onlyCurrentPacificDate: boolean;
+};
+
+export type NewsPageResult = {
+  items: NewsItem[];
+  totalCount: number;
+  page: number;
+  pageSize: NewsPageSize;
+  totalPages: number;
+};
+
 export type NewsScanRun = {
   id: string;
   provider: NewsProvider;

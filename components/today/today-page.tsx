@@ -22,7 +22,7 @@ const workflowSteps = [
   { labelKey: "today.workflow.plan", icon: CircleCheck },
 ] as const satisfies ReadonlyArray<{ labelKey: TranslationKey; icon: typeof ClipboardPenLine }>;
 
-export function TodayPage({ currentPacificDate }: { currentPacificDate: string }) {
+export function TodayPage() {
   const { t } = useTranslation();
 
   return (
@@ -40,7 +40,7 @@ export function TodayPage({ currentPacificDate }: { currentPacificDate: string }
       </section>
 
       <div className="space-y-6 p-5 sm:p-8 lg:p-10">
-        <NewsScanPanel currentPacificDate={currentPacificDate} />
+        <NewsScanPanel />
 
         <section aria-label={t("today.entriesAria")} className="grid gap-5 xl:grid-cols-2">
           <article className="flex min-h-64 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">

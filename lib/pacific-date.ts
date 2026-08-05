@@ -29,3 +29,46 @@ export function getPacificNewsWindow(date = new Date()): { from: string; to: str
 export function getRecentNewsCutoff(date = new Date()): string {
   return new Date(date.getTime() - 72 * 60 * 60 * 1000).toISOString();
 }
+
+function getPacificOffsetMilliseconds(instant: Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: PACIFIC_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(instant);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const representedAsUtc = Date.UTC(
+    Number(values.year),
+    Number(values.month) - 1,
+    Number(values.day),
+    Number(values.hour),
+    Number(values.minute),
+    Number(values.second),
+  );
+  return representedAsUtc - instant.getTime();
+}
+
+function pacificMidnightUtc(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const localMidnight = Date.UTC(year, month - 1, day);
+  let estimate = new Date(localMidnight);
+  for (let iteration = 0; iteration < 2; iteration += 1) {
+    estimate = new Date(localMidnight - getPacificOffsetMilliseconds(estimate));
+  }
+  return estimate.toISOString();
+}
+
+export function getPacificDateUtcRange(date = getPacificDate()): {
+  start: string;
+  endExclusive: string;
+} {
+  return {
+    start: pacificMidnightUtc(date),
+    endExclusive: pacificMidnightUtc(shiftCalendarDate(date, 1)),
+  };
+}

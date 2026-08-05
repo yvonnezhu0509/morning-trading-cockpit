@@ -7,10 +7,9 @@ import { useTranslation } from "@/hooks/use-translation";
 import { ERROR_TRANSLATION_KEYS, isAppErrorCode, type AppErrorCode } from "@/lib/app-errors";
 import {
   getLatestNewsScanRun,
-  listRecentNewsItems,
   NewsClientError,
 } from "@/lib/news/news-supabase-client";
-import type { NewsItem, NewsScanResponse, NewsScanRun } from "@/types/news";
+import type { NewsScanResponse, NewsScanRun } from "@/types/news";
 
 function parseScanResponse(value: unknown): NewsScanResponse | null {
   if (!value || typeof value !== "object") return null;
@@ -31,27 +30,26 @@ function parseScanResponse(value: unknown): NewsScanResponse | null {
 }
 
 async function fetchNewsDashboard() {
-  return Promise.all([listRecentNewsItems(), getLatestNewsScanRun()]);
+  return getLatestNewsScanRun();
 }
 
 function newsLoadErrorCode(error: unknown): AppErrorCode {
   return error instanceof NewsClientError ? error.code : "NEWS_LOAD_FAILED";
 }
 
-export function NewsScanPanel({ currentPacificDate }: { currentPacificDate: string }) {
+export function NewsScanPanel() {
   const { locale, t } = useTranslation();
-  const [items, setItems] = useState<NewsItem[]>([]);
   const [latestRun, setLatestRun] = useState<NewsScanRun | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<AppErrorCode>();
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState<AppErrorCode>();
   const [scanResult, setScanResult] = useState<NewsScanResponse>();
+  const [newsRefreshKey, setNewsRefreshKey] = useState(0);
 
   const retrieveDashboard = useCallback(async () => {
     try {
-      const [nextItems, nextRun] = await fetchNewsDashboard();
-      setItems(nextItems);
+      const nextRun = await fetchNewsDashboard();
       setLatestRun(nextRun);
       setLoadError(undefined);
     } catch (error) {
@@ -64,9 +62,8 @@ export function NewsScanPanel({ currentPacificDate }: { currentPacificDate: stri
   useEffect(() => {
     let active = true;
     void fetchNewsDashboard()
-      .then(([nextItems, nextRun]) => {
+      .then((nextRun) => {
         if (!active) return;
-        setItems(nextItems);
         setLatestRun(nextRun);
         setLoadError(undefined);
       })
@@ -101,6 +98,7 @@ export function NewsScanPanel({ currentPacificDate }: { currentPacificDate: stri
         return;
       }
       setScanResult(result);
+      setNewsRefreshKey((current) => current + 1);
       await retrieveDashboard();
     } catch {
       setScanError("NETWORK_ERROR");
@@ -146,7 +144,7 @@ export function NewsScanPanel({ currentPacificDate }: { currentPacificDate: stri
           ) : <p className="mt-3 text-sm text-slate-500">{t("news.scan.noRuns")}</p>}
         </div>
       </section>
-      {!isLoading && !loadError ? <RecentNewsList items={items} currentPacificDate={currentPacificDate} /> : null}
+      <RecentNewsList refreshKey={newsRefreshKey} />
     </div>
   );
 }
