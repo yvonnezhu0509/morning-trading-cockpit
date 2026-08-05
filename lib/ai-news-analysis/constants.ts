@@ -1,5 +1,5 @@
 export const DEFAULT_NEWS_ANALYSIS_MODEL = "gpt-4.1-mini";
-export const NEWS_ANALYSIS_PROMPT_VERSION = "news-analysis-v3";
+export const NEWS_ANALYSIS_PROMPT_VERSION = "news-analysis-v5";
 export const NEWS_ANALYSIS_MAX_OUTPUT_TOKENS = 900;
 
 export const AI_NEWS_EVENT_TYPES = [

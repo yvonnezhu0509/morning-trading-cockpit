@@ -1,16 +1,30 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { enUS } from "../i18n/dictionaries/en-US.ts";
+import { zhCN } from "../i18n/dictionaries/zh-CN.ts";
 import { createAiNewsInputHash } from "../lib/ai-news-analysis/input-hash.ts";
 import {
   AI_NEWS_EVENT_TYPES,
   NEWS_ANALYSIS_PROMPT_VERSION,
 } from "../lib/ai-news-analysis/constants.ts";
 import {
+  extractExplicitTickerSymbols,
   groundAffectedTickers,
   hasCandidateTickerLeakage,
   normalizeCompanyNameForMatching,
 } from "../lib/ai-news-analysis/grounding.ts";
 import { validateAnalysisLanguage } from "../lib/ai-news-analysis/language-validator.ts";
+import {
+  formatAffectedTickersEmpty,
+  formatAiNewsDirection,
+  formatAiNewsEventType,
+  formatAiNewsNovelty,
+  formatAiNewsScore,
+  formatAiNewsTimeHorizon,
+  formatAiNewsVolatility,
+  formatAnalysisCacheStatus,
+  formatAnalysisLocale,
+} from "../lib/ai-news-analysis/ui-formatters.ts";
 import {
   normalizeTickerSymbols,
   validateAiNewsAnalysisOutput,
@@ -61,6 +75,107 @@ assert.deepEqual(
   normalizeTickerSymbols([" mu ", "MU", "wdc", "bad ticker", ""]),
   ["MU", "WDC"],
   "ticker normalization should trim, uppercase, filter, and deduplicate",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "Applied Optoelectronics (AAOI) rose 17%",
+    summary: "",
+    candidateTickers: [],
+    tickerCompanyNames: [],
+  }),
+  ["AAOI"],
+  "an explicit parenthesized ticker must ground without candidate metadata",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "Coherent (COHR) and Lumentum (LITE) gained",
+    summary: "",
+    candidateTickers: [],
+    tickerCompanyNames: [],
+  }),
+  ["COHR", "LITE"],
+  "multiple explicit symbols must retain their first-appearance order",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "$NVDA rose after earnings",
+    summary: "",
+    candidateTickers: [],
+    tickerCompanyNames: [],
+  }),
+  ["NVDA"],
+  "a dollar-prefixed ticker must ground without candidate metadata",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "NASDAQ: AMD gained",
+    summary: "NYSE: IBM was unchanged.",
+    candidateTickers: [],
+    tickerCompanyNames: [],
+  }),
+  ["AMD", "IBM"],
+  "exchange-prefixed tickers must be grounded and ordered",
+);
+assert.deepEqual(
+  extractExplicitTickerSymbols("AI ETF CEO SEC GDP CPI IPO US USA USD ADR EPS Q1 Q2 Q3 Q4"),
+  [],
+  "the explicit denylist must reject common uppercase financial terms",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "the U.S. government announced a policy",
+    summary: "",
+    candidateTickers: ["U", "S"],
+    tickerCompanyNames: [],
+  }),
+  [],
+  "a dotted abbreviation must not become single-letter candidate tickers",
+);
+assert.deepEqual(
+  extractExplicitTickerSymbols("U.S.-based optical suppliers and the U.K. market"),
+  [],
+  "dotted abbreviations must not be split into bare single-letter tickers",
+);
+assert.deepEqual(
+  extractExplicitTickerSymbols("E.U. A.I. U.S. SEC U.S. AI policy"),
+  [],
+  "dotted abbreviations and denied financial terms must remain excluded",
+);
+assert.deepEqual(
+  extractExplicitTickerSymbols(
+    "Applied Optoelectronics (NASDAQ:AAOI), Coherent (NYSE:COHR), and Lumentum (NASDAQ:LITE)",
+  ),
+  ["AAOI", "COHR", "LITE"],
+  "exchange-prefixed symbols inside parentheses must remain grounded",
+);
+assert.deepEqual(
+  extractExplicitTickerSymbols("$U rose 5%; (F) gained; NYSE: F rose again; NASDAQ: U held"),
+  ["U", "F"],
+  "single-letter tickers require a dollar sign, parentheses, or exchange prefix",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "Class A shares and Series B funding",
+    summary: "Q1 GDP, S&P 500, R&D, and M&A were also discussed.",
+    candidateTickers: ["A", "B"],
+    tickerCompanyNames: [
+      { ticker: "A", companyName: "Class A" },
+      { ticker: "B", companyName: "Series B" },
+    ],
+  }),
+  [],
+  "ordinary single letters and common market abbreviations must not ground",
+);
+assert.deepEqual(
+  groundAffectedTickers({
+    title: "Optical suppliers rise on a policy report",
+    summary:
+      "Applied Optoelectronics (AAOI), Coherent (COHR), and Lumentum (LITE) gained as the U.S. government is drafting a ban.",
+    candidateTickers: [],
+    tickerCompanyNames: [],
+  }),
+  ["AAOI", "COHR", "LITE"],
+  "the full test news must exclude U.S. while retaining its explicit company tickers",
 );
 assert.deepEqual(
   groundAffectedTickers({
@@ -175,8 +290,8 @@ const schemaSource = readFileSync(
 );
 assert.equal(
   NEWS_ANALYSIS_PROMPT_VERSION,
-  "news-analysis-v3",
-  "prompt version must invalidate v2 cache entries",
+  "news-analysis-v5",
+  "prompt version must invalidate v4 cache entries",
 );
 assert.match(
   promptSource,
@@ -243,7 +358,7 @@ const hashInput = {
   ],
   category: "company",
   model: "gpt-4.1-mini",
-  promptVersion: "news-analysis-v3",
+  promptVersion: NEWS_ANALYSIS_PROMPT_VERSION,
   analysisLocale: "en-US",
 };
 const firstHash = createAiNewsInputHash(hashInput);
@@ -251,5 +366,30 @@ const secondHash = createAiNewsInputHash({ ...hashInput, tickers: ["WDC", "MU"] 
 const changedHash = createAiNewsInputHash({ ...hashInput, summary: "Changed summary." });
 assert.equal(firstHash, secondHash, "hash should be stable for equivalent ticker ordering");
 assert.notEqual(firstHash, changedHash, "hash should change when model input changes");
+
+assert.equal(formatAiNewsDirection("bullish", enUS), "Bullish");
+assert.equal(formatAiNewsDirection("bullish", zhCN), "看多");
+assert.equal(formatAiNewsTimeHorizon("one_to_three_days", enUS), "1–3 days");
+assert.equal(formatAiNewsTimeHorizon("one_to_three_days", zhCN), "1–3 天");
+assert.equal(formatAiNewsNovelty("repeated_background", enUS), "Repeated background");
+assert.equal(formatAiNewsNovelty("repeated_background", zhCN), "重复背景");
+assert.equal(formatAiNewsVolatility("low", enUS), "Low");
+assert.equal(formatAiNewsVolatility("low", zhCN), "低");
+assert.equal(formatAiNewsEventType("company_guidance", enUS), "Company guidance");
+assert.equal(formatAiNewsEventType("company_guidance", zhCN), "公司指引");
+assert.equal(
+  formatAiNewsEventType("custom_provider_event", enUS),
+  "custom provider event",
+  "unknown event types should use an underscore-safe fallback",
+);
+assert.equal(formatAffectedTickersEmpty(enUS), "No directly grounded tickers");
+assert.equal(formatAffectedTickersEmpty(zhCN), "未识别到有直接文本依据的股票");
+assert.equal(formatAiNewsScore(70), "70 / 100");
+assert.equal(formatAnalysisCacheStatus(true, enUS), "Cached result");
+assert.equal(formatAnalysisCacheStatus(false, enUS), "Newly analyzed");
+assert.equal(formatAnalysisCacheStatus(true, zhCN), "已缓存结果");
+assert.equal(formatAnalysisCacheStatus(false, zhCN), "本次新分析");
+assert.equal(formatAnalysisLocale("en-US"), "English");
+assert.equal(formatAnalysisLocale("zh-CN"), "简体中文");
 
 console.log("AI news analysis pure-function self-check passed.");

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, LoaderCircle, Newspaper } from "lucide-react";
+import { NewsAiAnalysis } from "@/components/news/news-ai-analysis";
 import { NewsFilters } from "@/components/news/news-filters";
 import { NewsPagination } from "@/components/news/news-pagination";
 import { useTranslation } from "@/hooks/use-translation";
@@ -153,6 +154,7 @@ export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
                 </div>
                 {isSafeNewsUrl(item.url) ? <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900">{t("news.list.original")}<ArrowUpRight className="size-4" aria-hidden="true" /></a> : null}
               </div>
+              <NewsAiAnalysis newsItemId={item.id} />
             </article>
           ))}
         </div>
