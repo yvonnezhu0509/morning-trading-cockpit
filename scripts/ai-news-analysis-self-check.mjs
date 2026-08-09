@@ -17,6 +17,14 @@ import {
   runAiNewsWorkerPool,
 } from "../lib/ai-news-analysis/batch.ts";
 import {
+  applyNewsAiBatchResult,
+  canAnalyzeNewsPage,
+  formatNewsAiBatchSummary,
+  formatNewsAiBatchTokens,
+  indexNewsAiBatchResults,
+  isCurrentNewsAiBatchResponse,
+} from "../lib/ai-news-analysis/batch-ui.ts";
+import {
   extractExplicitTickerSymbols,
   groundAffectedTickers,
   hasCandidateTickerLeakage,
@@ -200,6 +208,148 @@ const workerPoolResult = await runAiNewsWorkerPool(
 );
 assert.equal(maximumActiveWorkers, 2, "the worker pool must never exceed concurrency two");
 assert.deepEqual(workerPoolResult, [0, 2, 4, 6, 8, 10]);
+assert.equal(
+  canAnalyzeNewsPage(10, MAX_AI_NEWS_BATCH_SIZE),
+  true,
+  "a page with ten items should allow batch analysis",
+);
+assert.equal(
+  canAnalyzeNewsPage(11, MAX_AI_NEWS_BATCH_SIZE),
+  false,
+  "a page with more than ten items should block batch analysis",
+);
+assert.equal(
+  canAnalyzeNewsPage(7, MAX_AI_NEWS_BATCH_SIZE),
+  true,
+  "a seven-item final page should allow batch analysis even when page size is larger",
+);
+
+const existingCardResponse = {
+  cached: false,
+  analysis: {
+    id: "analysis-existing",
+    analysisLocale: "en-US",
+    ...validOutput,
+    affected_tickers: ["MU", "WDC"],
+  },
+};
+const newCardResponse = {
+  ...existingCardResponse,
+  analysis: { ...existingCardResponse.analysis, id: "analysis-new" },
+};
+const cachedCardResponse = {
+  ...existingCardResponse,
+  cached: true,
+  analysis: { ...existingCardResponse.analysis, id: "analysis-cached" },
+};
+const uiBatchResults = [
+  {
+    newsItemId: tenBatchIds[0],
+    status: "succeeded",
+    response: newCardResponse,
+  },
+  {
+    newsItemId: tenBatchIds[1],
+    status: "cached",
+    response: cachedCardResponse,
+  },
+  {
+    newsItemId: tenBatchIds[2],
+    status: "failed",
+    errorCode: "AI_ANALYSIS_FAILED",
+  },
+];
+const indexedUiBatchResults = indexNewsAiBatchResults(uiBatchResults, 12);
+assert.equal(
+  indexedUiBatchResults[tenBatchIds[0]].result.status,
+  "succeeded",
+  "batch results should map to cards by news item ID",
+);
+assert.equal(
+  applyNewsAiBatchResult(existingCardResponse, uiBatchResults[0]).analysis.id,
+  "analysis-new",
+  "a succeeded batch item should inject the newly analyzed result",
+);
+assert.equal(
+  formatAnalysisCacheStatus(
+    applyNewsAiBatchResult(existingCardResponse, uiBatchResults[0]).cached,
+    enUS,
+  ),
+  "Newly analyzed",
+  "a succeeded batch item should render the newly analyzed status",
+);
+assert.equal(
+  formatAnalysisCacheStatus(
+    applyNewsAiBatchResult(existingCardResponse, uiBatchResults[1]).cached,
+    enUS,
+  ),
+  "Cached result",
+  "a cached batch item should render the cached status",
+);
+assert.equal(
+  applyNewsAiBatchResult(existingCardResponse, uiBatchResults[2]),
+  existingCardResponse,
+  "a failed batch item must preserve the card's existing analysis",
+);
+
+const uiBatchSummary = {
+  requestedCount: 10,
+  succeededCount: 6,
+  skippedCount: 4,
+  failedCount: 0,
+  inputTokens: 12_340,
+  outputTokens: 2_140,
+};
+assert.equal(
+  formatNewsAiBatchSummary(enUS["news.ai.batch.summary"], uiBatchSummary, "en-US"),
+  "10 requested · 6 analyzed · 4 cached · 0 failed",
+  "English batch counts should use the localized compact format",
+);
+assert.equal(
+  formatNewsAiBatchSummary(zhCN["news.ai.batch.summary"], uiBatchSummary, "zh-CN"),
+  "请求 10 条 · 新分析 6 条 · 缓存 4 条 · 失败 0 条",
+  "Chinese batch counts should use the localized compact format",
+);
+assert.equal(
+  formatNewsAiBatchTokens(enUS["news.ai.batch.tokens"], uiBatchSummary, "en-US"),
+  "Tokens: 12,340 in / 2,140 out",
+  "English token counts should be grouped and localized",
+);
+assert.equal(
+  formatNewsAiBatchTokens(zhCN["news.ai.batch.tokens"], uiBatchSummary, "zh-CN"),
+  "Token：输入 12,340 / 输出 2,140",
+  "Chinese token counts should be grouped and localized",
+);
+assert.equal(
+  isCurrentNewsAiBatchResponse({
+    requestId: 4,
+    currentRequestId: 4,
+    pageIdentity: "page-2",
+    currentPageIdentity: "page-2",
+  }),
+  true,
+  "the active request for the active page should be accepted",
+);
+assert.equal(
+  isCurrentNewsAiBatchResponse({
+    requestId: 3,
+    currentRequestId: 4,
+    pageIdentity: "page-2",
+    currentPageIdentity: "page-2",
+  }),
+  false,
+  "a stale request ID must not update the current page",
+);
+assert.equal(
+  isCurrentNewsAiBatchResponse({
+    requestId: 4,
+    currentRequestId: 4,
+    pageIdentity: "page-1",
+    currentPageIdentity: "page-2",
+  }),
+  false,
+  "a response from a previous page must not update the current page",
+);
 assert.deepEqual(
   groundAffectedTickers({
     title: "Applied Optoelectronics (AAOI) rose 17%",

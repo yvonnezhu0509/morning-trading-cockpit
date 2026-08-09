@@ -31,13 +31,12 @@ function responseErrorCode(value: unknown): AppErrorCode {
   return isAppErrorCode(value.code) ? value.code : "AI_ANALYSIS_FAILED";
 }
 
-function mapSuccessResponse(
+export function mapNewsAiAnalysisRow(
   value: unknown,
   requestedLocale: AiNewsAnalysisLocale,
-): NewsAiAnalysisResponse | null {
-  if (!isRecord(value) || value.ok !== true || typeof value.cached !== "boolean") return null;
-  if (!isRecord(value.analysis)) return null;
-  const row = value.analysis;
+): NewsAiAnalysisView | null {
+  if (!isRecord(value)) return null;
+  const row = value;
   if (
     typeof row.id !== "string" ||
     row.status !== "succeeded" ||
@@ -64,13 +63,19 @@ function mapSuccessResponse(
   if (!validated.ok) return null;
 
   return {
-    cached: value.cached,
-    analysis: {
-      id: row.id,
-      analysisLocale: requestedLocale,
-      ...validated.value,
-    },
+    id: row.id,
+    analysisLocale: requestedLocale,
+    ...validated.value,
   };
+}
+
+function mapSuccessResponse(
+  value: unknown,
+  requestedLocale: AiNewsAnalysisLocale,
+): NewsAiAnalysisResponse | null {
+  if (!isRecord(value) || value.ok !== true || typeof value.cached !== "boolean") return null;
+  const analysis = mapNewsAiAnalysisRow(value.analysis, requestedLocale);
+  return analysis ? { cached: value.cached, analysis } : null;
 }
 
 export async function requestNewsAiAnalysis(input: {

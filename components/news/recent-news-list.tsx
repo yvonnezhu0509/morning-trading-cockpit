@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, LoaderCircle, Newspaper } from "lucide-react";
 import { NewsAiAnalysis } from "@/components/news/news-ai-analysis";
+import { NewsAiBatchControls } from "@/components/news/news-ai-batch-controls";
 import { NewsFilters } from "@/components/news/news-filters";
 import { NewsPagination } from "@/components/news/news-pagination";
 import { useTranslation } from "@/hooks/use-translation";
+import {
+  indexNewsAiBatchResults,
+  type NewsAiBatchCardUpdate,
+} from "@/lib/ai-news-analysis/batch-ui";
+import type { NewsAiBatchClientResult } from "@/lib/ai-news-analysis/batch-client";
 import type { AppErrorCode } from "@/lib/app-errors";
 import { isSafeNewsUrl } from "@/lib/news/news-normalization";
 import { listRecentNewsItems, NewsClientError } from "@/lib/news/news-supabase-client";
@@ -21,6 +27,11 @@ const EMPTY_RESULT: NewsPageResult = {
 };
 
 type RequestError = { requestKey: string; code: AppErrorCode };
+type BatchActivity = { pageIdentity: string; isBusy: boolean };
+type BatchUpdates = {
+  pageIdentity: string;
+  updates: Record<string, NewsAiBatchCardUpdate>;
+};
 
 export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
   const { locale, t } = useTranslation();
@@ -38,6 +49,11 @@ export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
   const [result, setResult] = useState<NewsPageResult>(EMPTY_RESULT);
   const [resolvedRequestKey, setResolvedRequestKey] = useState("");
   const [requestError, setRequestError] = useState<RequestError>();
+  const [batchActivity, setBatchActivity] = useState<BatchActivity>();
+  const [storedBatchUpdates, setStoredBatchUpdates] = useState<BatchUpdates>();
+  const [activeItemRequests, setActiveItemRequests] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -100,6 +116,49 @@ export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
     [locale],
   );
   const hasFilters = Boolean(tickerInput || sourceInput || onlyCurrentDate);
+  const newsItemIds = useMemo(
+    () => result.items.map((item) => item.id),
+    [result.items],
+  );
+  const batchPageIdentity = JSON.stringify({
+    requestKey,
+    tickerInput,
+    sourceInput,
+    newsItemIds,
+  });
+  const batchBusy =
+    batchActivity?.pageIdentity === batchPageIdentity && batchActivity.isBusy;
+  const batchUpdates =
+    storedBatchUpdates?.pageIdentity === batchPageIdentity
+      ? storedBatchUpdates.updates
+      : {};
+
+  const handleItemBusyChange = useCallback(
+    (newsItemId: string, isBusy: boolean) => {
+      setActiveItemRequests((current) => {
+        const next = new Set(current);
+        if (isBusy) next.add(newsItemId);
+        else next.delete(newsItemId);
+        return next;
+      });
+    },
+    [],
+  );
+  const handleBatchResults = useCallback(
+    (results: NewsAiBatchClientResult[], revision: number) => {
+      setStoredBatchUpdates({
+        pageIdentity: batchPageIdentity,
+        updates: indexNewsAiBatchResults(results, revision),
+      });
+    },
+    [batchPageIdentity],
+  );
+  const handleBatchBusyChange = useCallback(
+    (isBusy: boolean) => {
+      setBatchActivity({ pageIdentity: batchPageIdentity, isBusy });
+    },
+    [batchPageIdentity],
+  );
 
   function changePage(nextPage: number) {
     if (nextPage < 1 || (result.totalPages > 0 && nextPage > result.totalPages)) return;
@@ -130,9 +189,20 @@ export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-busy={isLoading}>
       <div ref={headingRef} className="scroll-mt-5 border-b border-slate-200 p-5 sm:p-6">
-        <div className="flex items-start gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600"><Newspaper className="size-5" aria-hidden="true" /></span>
-          <div><h2 className="text-lg font-semibold text-slate-950">{t("news.list.title")}</h2><p className="mt-1 text-sm leading-6 text-slate-500">{t("news.list.description")}</p></div>
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600"><Newspaper className="size-5" aria-hidden="true" /></span>
+            <div className="min-w-0"><h2 className="text-lg font-semibold text-slate-950">{t("news.list.title")}</h2><p className="mt-1 text-sm leading-6 text-slate-500">{t("news.list.description")}</p></div>
+          </div>
+          <NewsAiBatchControls
+            key={batchPageIdentity}
+            pageIdentity={batchPageIdentity}
+            newsItemIds={newsItemIds}
+            isPageLoading={isLoading}
+            hasActiveItemRequest={activeItemRequests.size > 0}
+            onBusyChange={handleBatchBusyChange}
+            onResults={handleBatchResults}
+          />
         </div>
         <div className="mt-5"><NewsFilters ticker={tickerInput} source={sourceInput} onlyCurrentDate={onlyCurrentDate} hasFilters={hasFilters} onTickerChange={setTickerInput} onSourceChange={setSourceInput} onCurrentDateChange={changeCurrentDate} onClear={clearFilters} /></div>
       </div>
@@ -154,7 +224,12 @@ export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
                 </div>
                 {isSafeNewsUrl(item.url) ? <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900">{t("news.list.original")}<ArrowUpRight className="size-4" aria-hidden="true" /></a> : null}
               </div>
-              <NewsAiAnalysis newsItemId={item.id} />
+              <NewsAiAnalysis
+                newsItemId={item.id}
+                batchBusy={batchBusy}
+                batchUpdate={batchUpdates[item.id]}
+                onItemBusyChange={handleItemBusyChange}
+              />
             </article>
           ))}
         </div>
