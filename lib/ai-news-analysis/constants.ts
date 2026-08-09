@@ -1,6 +1,8 @@
 export const DEFAULT_NEWS_ANALYSIS_MODEL = "gpt-4.1-mini";
 export const NEWS_ANALYSIS_PROMPT_VERSION = "news-analysis-v5";
 export const NEWS_ANALYSIS_MAX_OUTPUT_TOKENS = 900;
+export const MAX_AI_NEWS_BATCH_SIZE = 10;
+export const AI_NEWS_BATCH_CONCURRENCY = 2;
 
 export const AI_NEWS_EVENT_TYPES = [
   "company_earnings",

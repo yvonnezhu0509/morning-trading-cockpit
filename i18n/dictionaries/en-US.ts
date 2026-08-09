@@ -496,6 +496,8 @@ export const enUS = {
   "error.NEWS_LOAD_FAILED": "Recent news could not be loaded. Please try again later.",
   "error.NEWS_PAGINATION_FAILED": "This page of news could not be loaded. Your current page has been kept.",
   "error.INVALID_AI_ANALYSIS_REQUEST": "The analysis request is invalid.",
+  "error.INVALID_AI_BATCH_REQUEST": "The batch analysis request is invalid.",
+  "error.AI_BATCH_TOO_LARGE": "A batch can contain at most 10 news items.",
   "error.NEWS_ITEM_NOT_FOUND": "This news item could not be found.",
   "error.OPENAI_NOT_CONFIGURED": "AI analysis is not configured on the server.",
   "error.AI_ANALYSIS_TIMEOUT": "AI analysis timed out. Please try again.",

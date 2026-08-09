@@ -4,9 +4,18 @@ import { enUS } from "../i18n/dictionaries/en-US.ts";
 import { zhCN } from "../i18n/dictionaries/zh-CN.ts";
 import { createAiNewsInputHash } from "../lib/ai-news-analysis/input-hash.ts";
 import {
+  AI_NEWS_BATCH_CONCURRENCY,
   AI_NEWS_EVENT_TYPES,
+  MAX_AI_NEWS_BATCH_SIZE,
   NEWS_ANALYSIS_PROMPT_VERSION,
 } from "../lib/ai-news-analysis/constants.ts";
+import {
+  AiNewsBatchValidationError,
+  getAiNewsBatchRunStatus,
+  normalizeAiNewsBatchIds,
+  restoreBatchResultOrder,
+  runAiNewsWorkerPool,
+} from "../lib/ai-news-analysis/batch.ts";
 import {
   extractExplicitTickerSymbols,
   groundAffectedTickers,
@@ -76,6 +85,121 @@ assert.deepEqual(
   ["MU", "WDC"],
   "ticker normalization should trim, uppercase, filter, and deduplicate",
 );
+
+const batchUuid = (value) =>
+  `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
+const tenBatchIds = Array.from({ length: 10 }, (_, index) => batchUuid(index + 1));
+assert.deepEqual(
+  normalizeAiNewsBatchIds(
+    [tenBatchIds[0], ` ${tenBatchIds[1]} `, tenBatchIds[0].toUpperCase(), ""],
+    MAX_AI_NEWS_BATCH_SIZE,
+  ),
+  tenBatchIds.slice(0, 2),
+  "batch IDs should trim, remove blanks, and deduplicate in first-seen order",
+);
+assert.throws(
+  () => normalizeAiNewsBatchIds([], MAX_AI_NEWS_BATCH_SIZE),
+  (error) =>
+    error instanceof AiNewsBatchValidationError &&
+    error.code === "INVALID_AI_BATCH_REQUEST",
+  "an empty batch should be rejected",
+);
+assert.throws(
+  () =>
+    normalizeAiNewsBatchIds(
+      [...tenBatchIds, batchUuid(11)],
+      MAX_AI_NEWS_BATCH_SIZE,
+    ),
+  (error) =>
+    error instanceof AiNewsBatchValidationError && error.code === "AI_BATCH_TOO_LARGE",
+  "eleven unique IDs should exceed the batch limit",
+);
+assert.throws(
+  () => normalizeAiNewsBatchIds(["not-a-uuid"], MAX_AI_NEWS_BATCH_SIZE),
+  (error) =>
+    error instanceof AiNewsBatchValidationError &&
+    error.code === "INVALID_AI_BATCH_REQUEST",
+  "an invalid UUID should be rejected",
+);
+assert.deepEqual(
+  normalizeAiNewsBatchIds(tenBatchIds, MAX_AI_NEWS_BATCH_SIZE),
+  tenBatchIds,
+  "ten valid unique IDs should be accepted",
+);
+assert.equal(
+  getAiNewsBatchRunStatus({
+    requestedCount: 10,
+    succeededCount: 10,
+    skippedCount: 0,
+    failedCount: 0,
+  }),
+  "succeeded",
+);
+assert.equal(
+  getAiNewsBatchRunStatus({
+    requestedCount: 10,
+    succeededCount: 8,
+    skippedCount: 2,
+    failedCount: 0,
+  }),
+  "succeeded",
+);
+assert.equal(
+  getAiNewsBatchRunStatus({
+    requestedCount: 10,
+    succeededCount: 7,
+    skippedCount: 2,
+    failedCount: 1,
+  }),
+  "partially_succeeded",
+);
+assert.equal(
+  getAiNewsBatchRunStatus({
+    requestedCount: 10,
+    succeededCount: 0,
+    skippedCount: 0,
+    failedCount: 10,
+  }),
+  "failed",
+);
+assert.throws(
+  () =>
+    getAiNewsBatchRunStatus({
+      requestedCount: 10,
+      succeededCount: 7,
+      skippedCount: 1,
+      failedCount: 1,
+    }),
+  /Invalid AI news batch counts/,
+  "completed counts must equal requested count",
+);
+assert.deepEqual(
+  restoreBatchResultOrder(3, [
+    { inputIndex: 2, value: "third" },
+    { inputIndex: 0, value: "first" },
+    { inputIndex: 1, value: "second" },
+  ]),
+  ["first", "second", "third"],
+  "batch results should be restored to request order",
+);
+assert.equal(MAX_AI_NEWS_BATCH_SIZE, 10, "batch size must remain capped at ten");
+assert.equal(AI_NEWS_BATCH_CONCURRENCY, 2, "AI concurrency must remain capped at two");
+
+let activeWorkers = 0;
+let maximumActiveWorkers = 0;
+const workerPoolResult = await runAiNewsWorkerPool(
+  [0, 1, 2, 3, 4, 5],
+  async (value) => {
+    activeWorkers += 1;
+    maximumActiveWorkers = Math.max(maximumActiveWorkers, activeWorkers);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    activeWorkers -= 1;
+    return value * 2;
+  },
+  { concurrency: AI_NEWS_BATCH_CONCURRENCY },
+);
+assert.equal(maximumActiveWorkers, 2, "the worker pool must never exceed concurrency two");
+assert.deepEqual(workerPoolResult, [0, 2, 4, 6, 8, 10]);
 assert.deepEqual(
   groundAffectedTickers({
     title: "Applied Optoelectronics (AAOI) rose 17%",

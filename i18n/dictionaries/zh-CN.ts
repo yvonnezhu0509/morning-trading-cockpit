@@ -494,6 +494,8 @@ export const zhCN = {
   "error.NEWS_LOAD_FAILED": "近期新闻加载失败，请稍后重试。",
   "error.NEWS_PAGINATION_FAILED": "当前页新闻加载失败，已保留原页面内容。",
   "error.INVALID_AI_ANALYSIS_REQUEST": "分析请求无效。",
+  "error.INVALID_AI_BATCH_REQUEST": "批量分析请求无效。",
+  "error.AI_BATCH_TOO_LARGE": "每次最多可以分析 10 条新闻。",
   "error.NEWS_ITEM_NOT_FOUND": "未找到这条新闻。",
   "error.OPENAI_NOT_CONFIGURED": "服务端尚未配置 AI 分析。",
   "error.AI_ANALYSIS_TIMEOUT": "AI 分析超时，请重试。",

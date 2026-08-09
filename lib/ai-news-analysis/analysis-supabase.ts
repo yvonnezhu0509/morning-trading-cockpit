@@ -10,12 +10,16 @@ import type {
   AiNewsAnalysis,
   AiNewsAnalysisLocale,
   AiNewsAnalysisOutput,
+  AiNewsAnalysisRun,
+  AiNewsAnalysisRunStatus,
 } from "@/types/ai-news-analysis";
 
 const NEWS_ITEM_COLUMNS =
   "id,user_id,title,summary,source_name,url,published_at,tickers,raw_metadata";
 const ANALYSIS_COLUMNS =
   "id,user_id,news_item_id,analysis_run_id,status,model,prompt_version,analysis_locale,event_type,summary,what_changed,trading_relevance,direction,importance_score,confidence_score,time_horizon,novelty,expected_volatility,affected_tickers,facts,inferences,risks,needs_review,input_hash,input_tokens,output_tokens,error_message,analyzed_at,created_at,updated_at";
+const ANALYSIS_RUN_COLUMNS =
+  "id,user_id,status,model,prompt_version,requested_count,succeeded_count,skipped_count,failed_count,input_tokens,output_tokens,error_message,started_at,completed_at,created_at,updated_at";
 
 export type AiNewsAnalysisContext = { supabase: SupabaseClient; userId: string };
 
@@ -116,6 +120,32 @@ function mapAnalysisRow(value: unknown): AiNewsAnalysis | null {
   ) return null;
 
   return value as unknown as AiNewsAnalysis;
+}
+
+function mapAnalysisRunRow(value: unknown): AiNewsAnalysisRun | null {
+  if (!isRecord(value)) return null;
+  if (
+    typeof value.id !== "string" ||
+    typeof value.user_id !== "string" ||
+    !["running", "succeeded", "partially_succeeded", "failed"].includes(
+      String(value.status),
+    ) ||
+    typeof value.model !== "string" ||
+    typeof value.prompt_version !== "string" ||
+    typeof value.requested_count !== "number" ||
+    typeof value.succeeded_count !== "number" ||
+    typeof value.skipped_count !== "number" ||
+    typeof value.failed_count !== "number" ||
+    typeof value.input_tokens !== "number" ||
+    typeof value.output_tokens !== "number" ||
+    !nullableString(value.error_message) ||
+    !isDateString(value.started_at) ||
+    (value.completed_at !== null && !isDateString(value.completed_at)) ||
+    !isDateString(value.created_at) ||
+    !isDateString(value.updated_at)
+  ) return null;
+
+  return value as unknown as AiNewsAnalysisRun;
 }
 
 function truncate(value: string, length: number): string {
@@ -224,8 +254,13 @@ export async function findCachedAnalysis(
 
 export async function createAnalysisRun(
   context: AiNewsAnalysisContext,
-  input: { model: string; promptVersion: string; startedAt: string },
-): Promise<string> {
+  input: {
+    model: string;
+    promptVersion: string;
+    requestedCount: number;
+    startedAt: string;
+  },
+): Promise<AiNewsAnalysisRun> {
   const { data, error } = await context.supabase
     .from("ai_news_analysis_runs")
     .insert({
@@ -233,33 +268,38 @@ export async function createAnalysisRun(
       status: "running",
       model: input.model,
       prompt_version: input.promptVersion,
-      requested_count: 1,
+      requested_count: input.requestedCount,
       started_at: input.startedAt,
     })
-    .select("id")
+    .select(ANALYSIS_RUN_COLUMNS)
     .single();
-  if (error || !data || typeof data.id !== "string") throw persistenceError();
-  return data.id;
+  if (error) throw persistenceError();
+  const mapped = mapAnalysisRunRow(data);
+  if (!mapped) throw persistenceError();
+  return mapped;
 }
 
 export async function completeAnalysisRun(
   context: AiNewsAnalysisContext,
   runId: string,
   input: {
-    status: "succeeded" | "failed";
+    status: Exclude<AiNewsAnalysisRunStatus, "running">;
+    succeededCount: number;
+    skippedCount: number;
+    failedCount: number;
     inputTokens: number;
     outputTokens: number;
     errorCode: string | null;
     completedAt: string;
   },
-): Promise<void> {
-  const succeeded = input.status === "succeeded";
+): Promise<AiNewsAnalysisRun> {
   const { data, error } = await context.supabase
     .from("ai_news_analysis_runs")
     .update({
       status: input.status,
-      succeeded_count: succeeded ? 1 : 0,
-      failed_count: succeeded ? 0 : 1,
+      succeeded_count: input.succeededCount,
+      skipped_count: input.skippedCount,
+      failed_count: input.failedCount,
       input_tokens: input.inputTokens,
       output_tokens: input.outputTokens,
       error_message: input.errorCode,
@@ -267,8 +307,12 @@ export async function completeAnalysisRun(
     })
     .eq("id", runId)
     .eq("user_id", context.userId)
-    .select("id");
-  if (error || !Array.isArray(data) || data.length !== 1) throw persistenceError();
+    .select(ANALYSIS_RUN_COLUMNS)
+    .single();
+  if (error) throw persistenceError();
+  const mapped = mapAnalysisRunRow(data);
+  if (!mapped) throw persistenceError();
+  return mapped;
 }
 
 export async function upsertSucceededAnalysis(

@@ -125,3 +125,39 @@ export type AiNewsAnalysis = {
   created_at: string;
   updated_at: string;
 };
+
+export type AiNewsAnalysisBatchSummary = {
+  requestedCount: number;
+  succeededCount: number;
+  skippedCount: number;
+  failedCount: number;
+  inputTokens: number;
+  outputTokens: number;
+};
+
+export type AiNewsAnalysisBatchResult =
+  | {
+      newsItemId: string;
+      status: "succeeded";
+      cached: false;
+      analysis: AiNewsAnalysis;
+    }
+  | {
+      newsItemId: string;
+      status: "cached";
+      cached: true;
+      analysis: AiNewsAnalysis;
+    }
+  | {
+      newsItemId: string;
+      status: "failed";
+      cached: false;
+      errorCode: string;
+    };
+
+export type AnalyzeAiNewsBatchResult = {
+  ok: true;
+  run: AiNewsAnalysisRun | null;
+  summary: AiNewsAnalysisBatchSummary;
+  results: AiNewsAnalysisBatchResult[];
+};
