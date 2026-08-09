@@ -33,7 +33,13 @@ type BatchUpdates = {
   updates: Record<string, NewsAiBatchCardUpdate>;
 };
 
-export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
+export function RecentNewsList({
+  refreshKey,
+  onAnalysisSaved,
+}: {
+  refreshKey: number;
+  onAnalysisSaved: () => void;
+}) {
   const { locale, t } = useTranslation();
   const headingRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
@@ -150,8 +156,9 @@ export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
         pageIdentity: batchPageIdentity,
         updates: indexNewsAiBatchResults(results, revision),
       });
+      onAnalysisSaved();
     },
-    [batchPageIdentity],
+    [batchPageIdentity, onAnalysisSaved],
   );
   const handleBatchBusyChange = useCallback(
     (isBusy: boolean) => {
@@ -229,6 +236,7 @@ export function RecentNewsList({ refreshKey }: { refreshKey: number }) {
                 batchBusy={batchBusy}
                 batchUpdate={batchUpdates[item.id]}
                 onItemBusyChange={handleItemBusyChange}
+                onAnalysisSaved={onAnalysisSaved}
               />
             </article>
           ))}

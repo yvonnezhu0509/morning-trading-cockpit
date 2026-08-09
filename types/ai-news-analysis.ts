@@ -161,3 +161,66 @@ export type AnalyzeAiNewsBatchResult = {
   summary: AiNewsAnalysisBatchSummary;
   results: AiNewsAnalysisBatchResult[];
 };
+
+export type AiNewsInsightRecord = {
+  analysisId: string;
+  newsItemId: string;
+  title: string;
+  url: string | null;
+  sourceName: string;
+  publishedAt: string;
+  newsTickers: string[];
+  eventType: string;
+  summary: string;
+  whatChanged: string;
+  tradingRelevance: string;
+  direction: AiNewsDirection;
+  importanceScore: number;
+  confidenceScore: number;
+  timeHorizon: AiNewsTimeHorizon;
+  novelty: AiNewsNovelty;
+  expectedVolatility: AiNewsExpectedVolatility;
+  affectedTickers: string[];
+  needsReview: boolean;
+  analysisLocale: AiNewsAnalysisLocale;
+  analyzedAt: string;
+};
+
+export type AiNewsInsightsDirectionCounts = {
+  bullish: number;
+  bearish: number;
+  mixed: number;
+  neutralOrUnclear: number;
+};
+
+export type AiNewsInsightsOverview = {
+  analyzedCount: number;
+  highImportanceCount: number;
+  highVolatilityCount: number;
+  reviewCount: number;
+  directions: AiNewsInsightsDirectionCounts;
+};
+
+export type AiNewsTopEvent = AiNewsInsightRecord;
+
+export type AiNewsTickerImpact = {
+  ticker: string;
+  eventCount: number;
+  maxImportance: number;
+  avgImportance: number;
+  bullishCount: number;
+  bearishCount: number;
+  mixedCount: number;
+  neutralOrUnclearCount: number;
+  highVolatilityCount: number;
+};
+
+export type AiNewsInsights = {
+  locale: AiNewsAnalysisLocale;
+  pacificDate: string;
+  overview: AiNewsInsightsOverview;
+  topEvents: AiNewsTopEvent[];
+  actionableResearch: AiNewsTopEvent[];
+  lowSignalCount: number;
+  tickerImpact: AiNewsTickerImpact[];
+};

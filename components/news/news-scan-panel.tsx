@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LoaderCircle, RefreshCw, ScanSearch } from "lucide-react";
+import { AiNewsInsights } from "@/components/news/ai-news-insights";
 import { RecentNewsList } from "@/components/news/recent-news-list";
 import { useTranslation } from "@/hooks/use-translation";
 import { ERROR_TRANSLATION_KEYS, isAppErrorCode, type AppErrorCode } from "@/lib/app-errors";
@@ -46,6 +47,11 @@ export function NewsScanPanel() {
   const [scanError, setScanError] = useState<AppErrorCode>();
   const [scanResult, setScanResult] = useState<NewsScanResponse>();
   const [newsRefreshKey, setNewsRefreshKey] = useState(0);
+  const [insightsRefreshKey, setInsightsRefreshKey] = useState(0);
+
+  const refreshInsights = useCallback(() => {
+    setInsightsRefreshKey((current) => current + 1);
+  }, []);
 
   const retrieveDashboard = useCallback(async () => {
     try {
@@ -144,7 +150,11 @@ export function NewsScanPanel() {
           ) : <p className="mt-3 text-sm text-slate-500">{t("news.scan.noRuns")}</p>}
         </div>
       </section>
-      <RecentNewsList refreshKey={newsRefreshKey} />
+      <AiNewsInsights refreshKey={insightsRefreshKey} />
+      <RecentNewsList
+        refreshKey={newsRefreshKey}
+        onAnalysisSaved={refreshInsights}
+      />
     </div>
   );
 }

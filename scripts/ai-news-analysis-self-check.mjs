@@ -43,6 +43,13 @@ import {
   formatAnalysisLocale,
 } from "../lib/ai-news-analysis/ui-formatters.ts";
 import {
+  buildAiNewsInsights,
+  compareAiNewsInsightRecords,
+  createEmptyAiNewsInsights,
+  isActionableAiNewsInsight,
+  MIN_TOP_EVENT_IMPORTANCE,
+} from "../lib/ai-news-analysis/insights.ts";
+import {
   normalizeTickerSymbols,
   validateAiNewsAnalysisOutput,
 } from "../lib/ai-news-analysis/validator.ts";
@@ -665,5 +672,305 @@ assert.equal(formatAnalysisCacheStatus(true, zhCN), "已缓存结果");
 assert.equal(formatAnalysisCacheStatus(false, zhCN), "本次新分析");
 assert.equal(formatAnalysisLocale("en-US"), "English");
 assert.equal(formatAnalysisLocale("zh-CN"), "简体中文");
+
+const insightRecord = (overrides = {}) => ({
+  analysisId: "analysis-base",
+  newsItemId: "news-base",
+  title: "A company event",
+  url: "https://example.com/news/base",
+  sourceName: "Example Wire",
+  publishedAt: "2026-08-09T15:00:00.000Z",
+  newsTickers: ["UNTRUSTED"],
+  eventType: "company_guidance",
+  summary: "The company changed its guidance.",
+  whatChanged: "Guidance was updated.",
+  tradingRelevance: "The update may affect expectations.",
+  direction: "bullish",
+  importanceScore: 70,
+  confidenceScore: 70,
+  timeHorizon: "one_to_three_days",
+  novelty: "new_development",
+  expectedVolatility: "medium",
+  affectedTickers: [],
+  needsReview: false,
+  analysisLocale: "en-US",
+  analyzedAt: "2026-08-09T16:00:00.000Z",
+  ...overrides,
+});
+
+const sortingRecords = [
+  insightRecord({
+    analysisId: "sort-medium",
+    newsItemId: "sort-medium",
+    importanceScore: 80,
+    expectedVolatility: "medium",
+    confidenceScore: 95,
+  }),
+  insightRecord({
+    analysisId: "sort-high-low-confidence",
+    newsItemId: "sort-high-low-confidence",
+    importanceScore: 80,
+    expectedVolatility: "high",
+    confidenceScore: 60,
+    publishedAt: "2026-08-09T18:00:00.000Z",
+  }),
+  insightRecord({
+    analysisId: "sort-high-high-confidence",
+    newsItemId: "sort-high-high-confidence",
+    importanceScore: 80,
+    expectedVolatility: "high",
+    confidenceScore: 90,
+    publishedAt: "2026-08-09T14:00:00.000Z",
+  }),
+  insightRecord({
+    analysisId: "sort-lower-importance",
+    newsItemId: "sort-lower-importance",
+    importanceScore: 79,
+    expectedVolatility: "high",
+    confidenceScore: 100,
+  }),
+];
+assert.deepEqual(
+  [...sortingRecords].sort(compareAiNewsInsightRecords).map((item) => item.analysisId),
+  [
+    "sort-high-high-confidence",
+    "sort-high-low-confidence",
+    "sort-medium",
+    "sort-lower-importance",
+  ],
+  "top events must sort by importance, volatility, then confidence",
+);
+assert.deepEqual(
+  buildAiNewsInsights({
+    records: sortingRecords,
+    locale: "en-US",
+    pacificDate: "2026-08-09",
+  }).topEvents.map((item) => item.analysisId),
+  [
+    "sort-high-high-confidence",
+    "sort-high-low-confidence",
+    "sort-medium",
+    "sort-lower-importance",
+  ],
+  "filtered top events must preserve the existing deterministic sort",
+);
+assert.deepEqual(
+  [
+    insightRecord({
+      newsItemId: "published-older",
+      publishedAt: "2026-08-09T10:00:00.000Z",
+    }),
+    insightRecord({
+      newsItemId: "published-newer",
+      publishedAt: "2026-08-09T11:00:00.000Z",
+    }),
+  ].sort(compareAiNewsInsightRecords).map((item) => item.newsItemId),
+  ["published-newer", "published-older"],
+  "published time must break otherwise equal top-event ranks",
+);
+assert.deepEqual(
+  [
+    insightRecord({ newsItemId: "stable-b" }),
+    insightRecord({ newsItemId: "stable-a" }),
+  ].sort(compareAiNewsInsightRecords).map((item) => item.newsItemId),
+  ["stable-a", "stable-b"],
+  "news item ID must provide the final deterministic tie-break",
+);
+
+assert.equal(
+  isActionableAiNewsInsight(
+    insightRecord({ importanceScore: 50, confidenceScore: 50, novelty: "follow_up" }),
+  ),
+  true,
+  "the actionable boundary values should qualify",
+);
+assert.equal(
+  isActionableAiNewsInsight(
+    insightRecord({ eventType: "market_commentary", importanceScore: 95 }),
+  ),
+  false,
+  "commentary must never enter actionable research",
+);
+
+const topEventThresholdInsights = buildAiNewsInsights({
+  locale: "en-US",
+  pacificDate: "2026-08-09",
+  records: [
+    insightRecord({
+      analysisId: "below-threshold",
+      newsItemId: "below-threshold",
+      importanceScore: 39,
+    }),
+    insightRecord({
+      analysisId: "at-threshold",
+      newsItemId: "at-threshold",
+      importanceScore: 40,
+    }),
+    insightRecord({
+      analysisId: "high-low-signal",
+      newsItemId: "high-low-signal",
+      eventType: "market_commentary",
+      novelty: "repeated_background",
+      importanceScore: 65,
+    }),
+  ],
+});
+assert.equal(MIN_TOP_EVENT_IMPORTANCE, 40, "the top-event threshold must remain 40");
+assert.deepEqual(
+  topEventThresholdInsights.topEvents.map((item) => item.newsItemId),
+  ["high-low-signal", "at-threshold"],
+  "importance 39 must be excluded, 40 included, and only qualifying events returned",
+);
+assert.equal(
+  topEventThresholdInsights.topEvents.length,
+  2,
+  "top events must not be padded to five with below-threshold items",
+);
+assert.equal(
+  topEventThresholdInsights.topEvents.some(
+    (item) => item.newsItemId === "high-low-signal",
+  ),
+  true,
+  "low-signal content at or above the importance threshold may remain a top event",
+);
+
+const insightsFixture = [
+  insightRecord({
+    analysisId: "nvda-one",
+    newsItemId: "nvda-one",
+    importanceScore: 82,
+    confidenceScore: 80,
+    direction: "bullish",
+    expectedVolatility: "high",
+    affectedTickers: ["NVDA", "NVDA"],
+  }),
+  insightRecord({
+    analysisId: "nvda-two",
+    newsItemId: "nvda-two",
+    importanceScore: 62,
+    confidenceScore: 70,
+    direction: "neutral",
+    novelty: "follow_up",
+    affectedTickers: ["NVDA", "META"],
+  }),
+  insightRecord({
+    analysisId: "meta-one",
+    newsItemId: "meta-one",
+    importanceScore: 72,
+    direction: "mixed",
+    expectedVolatility: "high",
+    affectedTickers: ["META"],
+  }),
+  insightRecord({
+    analysisId: "low-signal-both",
+    newsItemId: "low-signal-both",
+    eventType: "promotional_content",
+    novelty: "repeated_background",
+    importanceScore: 12,
+    confidenceScore: 75,
+    direction: "unclear",
+    newsTickers: ["GHOST"],
+    affectedTickers: [],
+  }),
+  insightRecord({
+    analysisId: "wrong-locale",
+    newsItemId: "wrong-locale",
+    analysisLocale: "zh-CN",
+    importanceScore: 100,
+    affectedTickers: ["ZHONLY"],
+  }),
+];
+const enInsights = buildAiNewsInsights({
+  records: insightsFixture,
+  locale: "en-US",
+  pacificDate: "2026-08-09",
+});
+assert.equal(enInsights.overview.analyzedCount, 4, "English insights must exclude zh-CN analysis");
+assert.equal(enInsights.lowSignalCount, 1, "one item matching both low-signal rules must count once");
+assert.equal(
+  enInsights.overview.directions.neutralOrUnclear,
+  2,
+  "neutral and unclear directions must be combined in the overview",
+);
+assert.deepEqual(
+  enInsights.actionableResearch.map((item) => item.newsItemId),
+  ["nvda-one", "meta-one", "nvda-two"],
+  "actionable research must apply thresholds, novelty, exclusions, and deterministic rank",
+);
+assert.deepEqual(
+  enInsights.tickerImpact.map((impact) => impact.ticker),
+  ["NVDA", "META"],
+  "ticker impact must use affected_tickers and ignore news ticker metadata",
+);
+const nvdaImpact = enInsights.tickerImpact.find((impact) => impact.ticker === "NVDA");
+assert.deepEqual(
+  nvdaImpact,
+  {
+    ticker: "NVDA",
+    eventCount: 2,
+    maxImportance: 82,
+    avgImportance: 72,
+    bullishCount: 1,
+    bearishCount: 0,
+    mixedCount: 0,
+    neutralOrUnclearCount: 1,
+    highVolatilityCount: 1,
+  },
+  "ticker impact must aggregate max, average, direction, volatility, and unique events",
+);
+assert.equal(
+  enInsights.tickerImpact.some((impact) => impact.ticker === "GHOST"),
+  false,
+  "news_items ticker metadata must not create ticker impact",
+);
+
+const tickerSortInsights = buildAiNewsInsights({
+  locale: "en-US",
+  pacificDate: "2026-08-09",
+  records: [
+    insightRecord({ newsItemId: "aaa-1", importanceScore: 80, affectedTickers: ["AAA"] }),
+    insightRecord({ newsItemId: "aaa-2", importanceScore: 60, affectedTickers: ["AAA"] }),
+    insightRecord({ newsItemId: "bbb-1", importanceScore: 80, affectedTickers: ["BBB"] }),
+    insightRecord({ newsItemId: "bbb-2", importanceScore: 70, affectedTickers: ["BBB"] }),
+    insightRecord({ newsItemId: "ccc-1", importanceScore: 80, affectedTickers: ["CCC"] }),
+    insightRecord({ newsItemId: "ccc-2", importanceScore: 70, affectedTickers: ["CCC"] }),
+  ],
+});
+assert.deepEqual(
+  tickerSortInsights.tickerImpact.map((impact) => impact.ticker),
+  ["BBB", "CCC", "AAA"],
+  "ticker sorting must use max, event count, average, then ticker alphabetically",
+);
+
+const zhInsights = buildAiNewsInsights({
+  records: insightsFixture,
+  locale: "zh-CN",
+  pacificDate: "2026-08-09",
+});
+assert.deepEqual(
+  zhInsights.topEvents.map((item) => item.newsItemId),
+  ["wrong-locale"],
+  "Chinese insights must include only zh-CN analysis",
+);
+const emptyInsights = createEmptyAiNewsInsights("en-US", "2026-08-09");
+assert.equal(emptyInsights.overview.analyzedCount, 0);
+assert.deepEqual(emptyInsights.topEvents, []);
+assert.deepEqual(emptyInsights.actionableResearch, []);
+assert.deepEqual(emptyInsights.tickerImpact, []);
+assert.equal(emptyInsights.lowSignalCount, 0, "empty insights must have useful zero values");
+assert.equal(enInsights.topEvents.length <= 5, true, "top events must be capped at five");
+assert.equal(enInsights.actionableResearch.length <= 5, true, "actionable research must be capped at five");
+for (const forbiddenField of [
+  "sentimentScore",
+  "bullishnessPercentage",
+  "marketScore",
+  "buyScore",
+]) {
+  assert.equal(
+    Object.hasOwn(enInsights, forbiddenField),
+    false,
+    `insights must not synthesize ${forbiddenField}`,
+  );
+}
 
 console.log("AI news analysis pure-function self-check passed.");

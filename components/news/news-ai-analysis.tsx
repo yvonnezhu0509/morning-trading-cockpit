@@ -23,6 +23,7 @@ type Props = {
   batchBusy: boolean;
   batchUpdate?: NewsAiBatchCardUpdate;
   onItemBusyChange: (newsItemId: string, isBusy: boolean) => void;
+  onAnalysisSaved: () => void;
 };
 
 export function NewsAiAnalysis({
@@ -30,6 +31,7 @@ export function NewsAiAnalysis({
   batchBusy,
   batchUpdate,
   onItemBusyChange,
+  onAnalysisSaved,
 }: Props) {
   const { locale, t } = useTranslation();
   const analysisRegionId = useId();
@@ -85,6 +87,7 @@ export function NewsAiAnalysis({
       if (requestId !== requestIdRef.current) return;
       setResult(nextResult);
       setIsExpanded(true);
+      onAnalysisSaved();
     } catch (error) {
       if (requestId !== requestIdRef.current) return;
       if (error instanceof Error && error.name === "AbortError") return;
