@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  PREMARKET_AI_MAX_FOCUS_STOCKS,
+  PREMARKET_AI_PROMPT_VERSION,
+} from "../lib/premarket-ai/constants.ts";
+import {
+  comparePremarketAiNews,
+  hasSufficientPremarketAiContext,
+  selectPremarketAiNewsItems,
+  selectPremarketAiResearchItems,
+} from "../lib/premarket-ai/context.ts";
+import { hasForbiddenPremarketTradingDirective } from "../lib/premarket-ai/directive-guard.ts";
+import {
+  groundPremarketAiDraft,
+  isPremarketAiDraftGrounded,
+} from "../lib/premarket-ai/grounding.ts";
+import { createPremarketAiInputHash } from "../lib/premarket-ai/input-hash.ts";
+import { validatePremarketAiLanguage } from "../lib/premarket-ai/language-validator.ts";
+import {
+  buildPremarketAiInstructions,
+  buildPremarketAiInput,
+} from "../lib/premarket-ai/prompt.ts";
+import {
+  isValidPremarketAiPlanDate,
+  parsePremarketAiDraftRequest,
+} from "../lib/premarket-ai/request.ts";
+import { validatePremarketAiDraft } from "../lib/premarket-ai/validator.ts";
+import { getPacificDate } from "../lib/pacific-date.ts";
+
+const validDraft = {
+  market_regime: {
+    label: "mixed",
+    confidence_score: 68,
+    rationale: "Important events point in different directions, so the evidence remains mixed.",
+  },
+  executive_summary: "Monitor confirmed catalysts and wait for observable follow-through.",
+  focus_themes: [
+    {
+      theme: "Semiconductor guidance",
+      why_it_matters: "Fresh guidance may affect sector expectations before the open.",
+      related_tickers: ["NVDA", " nvda ", "OUTSIDE"],
+      importance_score: 74,
+    },
+  ],
+  market_risks: [
+    {
+      risk: "Evidence remains incomplete",
+      evidence: "Some inputs are user observations without verified news support.",
+      affected_tickers: ["NVDA", "OUTSIDE"],
+    },
+  ],
+  focus_stocks: [
+    {
+      ticker: "nvda",
+      classification: "focus",
+      directional_bias: "mixed",
+      priority_score: 78,
+      catalyst: "A guidance update is the primary catalyst.",
+      what_changed: "The company supplied new guidance.",
+      bullish_case: "If peers confirm and the update receives follow-through, the bullish scenario gains support.",
+      bearish_case: "If peers weaken and the initial reaction fails, the bearish scenario becomes more relevant.",
+      confirmation_trigger: "Look for sector confirmation and sustained follow-through.",
+      invalidation: "The scenario weakens if the catalyst is not confirmed by peers.",
+      do_not_trade_condition: "Stand aside when reactions conflict and breadth remains weak.",
+      evidence_summary: "Verified news supports the catalyst; one user observation remains unverified.",
+      source_types: ["news", "user_observation", "news"],
+      confidence_score: 72,
+    },
+    {
+      ticker: "OUTSIDE",
+      classification: "watch",
+      directional_bias: "unclear",
+      priority_score: 30,
+      catalyst: "No grounded catalyst is available.",
+      what_changed: "Nothing verified changed.",
+      bullish_case: "A bullish scenario needs verified follow-through.",
+      bearish_case: "A bearish scenario needs a failed reaction.",
+      confirmation_trigger: "Wait for verified news.",
+      invalidation: "No scenario is active.",
+      do_not_trade_condition: "Avoid acting without evidence.",
+      evidence_summary: "The ticker is unsupported.",
+      source_types: ["existing_plan"],
+      confidence_score: 20,
+    },
+  ],
+  unresolved_questions: ["Does sector breadth confirm the catalyst?"],
+  cross_checks: ["Compare the reaction with semiconductor peers."],
+};
+
+const validated = validatePremarketAiDraft(validDraft);
+assert.equal(validated.ok, true, "a complete draft should pass runtime validation");
+const grounded = groundPremarketAiDraft(validated.value, ["NVDA", "AMD"]);
+assert.deepEqual(grounded.focus_stocks.map((item) => item.ticker), ["NVDA"]);
+assert.deepEqual(grounded.focus_themes[0].related_tickers, ["NVDA"]);
+assert.deepEqual(grounded.market_risks[0].affected_tickers, ["NVDA"]);
+assert.deepEqual(grounded.focus_stocks[0].source_types, ["news", "user_observation"]);
+assert.equal(isPremarketAiDraftGrounded(grounded, ["NVDA", "AMD"]), true);
+
+assert.equal(isValidPremarketAiPlanDate("2026-08-11"), true);
+assert.equal(isValidPremarketAiPlanDate("2026-02-30"), false);
+assert.equal(isValidPremarketAiPlanDate("08/11/2026"), false);
+assert.deepEqual(
+  parsePremarketAiDraftRequest({}, { planDate: "2026-08-11", locale: "en-US" }),
+  { planDate: "2026-08-11", locale: "en-US", force: false },
+);
+assert.throws(
+  () => parsePremarketAiDraftRequest({ planDate: "invalid" }, { planDate: "2026-08-11", locale: "en-US" }),
+  /INVALID_PREMARKET_AI_REQUEST/,
+);
+assert.equal(
+  getPacificDate(new Date("2026-01-01T07:30:00.000Z")),
+  "2025-12-31",
+  "the default plan date must use America/Los_Angeles rather than UTC",
+);
+
+const news = (overrides = {}) => ({
+  analysisId: "analysis-base",
+  newsItemId: "news-base",
+  originalTitle: "Company update",
+  publishedAt: "2026-08-11T10:00:00.000Z",
+  sourceName: "Example Wire",
+  eventType: "company_guidance",
+  summary: "Guidance changed.",
+  whatChanged: "New guidance was issued.",
+  tradingRelevance: "Expectations may change.",
+  direction: "mixed",
+  importanceScore: 50,
+  confidenceScore: 70,
+  timeHorizon: "one_to_three_days",
+  novelty: "new_development",
+  expectedVolatility: "medium",
+  affectedTickers: ["NVDA"],
+  needsReview: false,
+  ...overrides,
+});
+const orderedNews = [
+  news({ newsItemId: "low", importanceScore: 40, expectedVolatility: "high" }),
+  news({ newsItemId: "medium", importanceScore: 60, expectedVolatility: "medium" }),
+  news({ newsItemId: "high-vol", importanceScore: 60, expectedVolatility: "high" }),
+];
+assert.deepEqual(
+  [...orderedNews].sort(comparePremarketAiNews).map((item) => item.newsItemId),
+  ["high-vol", "medium", "low"],
+  "news context ordering must be deterministic",
+);
+const selectedNews = selectPremarketAiNewsItems({
+  items: [
+    news({ newsItemId: "important", importanceScore: 70 }),
+    news({ newsItemId: "watchlist-development", importanceScore: 20, novelty: "follow_up", affectedTickers: ["NVDA"] }),
+    news({ newsItemId: "unrelated-low", importanceScore: 30, novelty: "repeated_background", affectedTickers: [] }),
+  ],
+  activeTickers: ["NVDA"],
+  limit: 50,
+  backgroundLimit: 0,
+});
+assert.deepEqual(selectedNews.map((item) => item.newsItemId), ["important", "watchlist-development"]);
+const backgroundFlood = selectPremarketAiNewsItems({
+  items: Array.from({ length: 40 }, (_, index) => news({ newsItemId: `background-${index}`, analysisId: `background-${index}`, importanceScore: 10, novelty: "repeated_background", eventType: "market_commentary", affectedTickers: [] })),
+  activeTickers: ["NVDA"],
+  limit: 50,
+  backgroundLimit: 5,
+});
+assert.equal(backgroundFlood.length, 5, "low-signal background must never flood the prompt");
+
+const research = (overrides = {}) => ({
+  id: "research-base", title: "Observation", content: "Unverified observation", itemType: "user_observation",
+  tickers: [], sector: "macro-market", direction: "unclear", confidence: 2, sourceName: "", aiQuestion: "Verify this", status: "unreviewed",
+  createdAt: "2026-08-11T10:00:00.000Z", ...overrides,
+});
+assert.deepEqual(
+  selectPremarketAiResearchItems({
+    items: [research({ id: "unrelated", tickers: ["OUT"] }), research({ id: "macro" }), research({ id: "direct", tickers: ["NVDA"] })],
+    activeTickers: ["NVDA"], limit: 30,
+  }).map((item) => item.id),
+  ["direct", "macro", "unrelated"],
+);
+
+const context = {
+  planDate: "2026-08-11",
+  locale: "en-US",
+  watchlist: [{ ticker: "NVDA", companyName: "NVIDIA", sector: "Semiconductors", priority: "A", notes: "" }],
+  existingPlan: null,
+  researchItems: [research()],
+  newsAnalyses: [news()],
+};
+assert.equal(hasSufficientPremarketAiContext({ ...context, researchItems: [], newsAnalyses: [] }), false, "watchlist alone is insufficient");
+assert.equal(hasSufficientPremarketAiContext(context), true);
+
+const tooManyStocks = { ...validDraft, focus_stocks: Array.from({ length: PREMARKET_AI_MAX_FOCUS_STOCKS + 1 }, (_, index) => ({ ...validDraft.focus_stocks[0], ticker: `T${index}` })) };
+assert.equal(validatePremarketAiDraft(tooManyStocks).ok, false, "focus stocks must be capped at ten");
+assert.equal(validatePremarketAiDraft({ ...validDraft, focus_stocks: [{ ...validDraft.focus_stocks[0], source_types: ["database"] }] }).ok, false, "source_types must use stable enums");
+const duplicateGrounding = groundPremarketAiDraft({ ...validDraft, focus_stocks: [validDraft.focus_stocks[0], { ...validDraft.focus_stocks[0], ticker: " NVDA " }] }, ["NVDA"]);
+assert.equal(duplicateGrounding.focus_stocks.length, 1, "duplicate focus tickers must be removed");
+
+const chineseDraft = {
+  ...grounded,
+  market_regime: { ...grounded.market_regime, rationale: "重要事件方向不一，因此当前环境仍然偏混合。" },
+  executive_summary: "关注已经确认的催化，并等待可观察的后续验证。",
+  focus_themes: grounded.focus_themes.map((item) => ({ ...item, theme: "半导体指引", why_it_matters: "新的公司指引可能影响盘前预期。" })),
+  market_risks: grounded.market_risks.map((item) => ({ ...item, risk: "证据仍不完整", evidence: "部分输入只是尚未验证的用户观察。" })),
+  focus_stocks: grounded.focus_stocks.map((item) => ({ ...item, catalyst: "新的公司指引是主要催化。", what_changed: "公司发布了新的指引。", bullish_case: "如果同行表现确认且后续反应持续，偏多情景将获得支持。", bearish_case: "如果同行走弱且初始反应失败，偏空情景将更值得关注。", confirmation_trigger: "观察板块确认和持续跟进。", invalidation: "如果同行无法确认，该情景将减弱。", do_not_trade_condition: "如果信号冲突且市场宽度较弱，应保持观望。", evidence_summary: "新闻支持该催化，但用户观察仍未验证。" })),
+  unresolved_questions: ["板块宽度是否确认这一催化？"],
+  cross_checks: ["对比半导体同行的反应。"],
+};
+assert.equal(validatePremarketAiLanguage(chineseDraft, "zh-CN"), true);
+assert.equal(validatePremarketAiLanguage(grounded, "zh-CN"), false);
+assert.equal(validatePremarketAiLanguage(grounded, "en-US"), true);
+assert.equal(hasForbiddenPremarketTradingDirective({ ...grounded, executive_summary: "Buy now before the open." }), true);
+assert.equal(hasForbiddenPremarketTradingDirective({ ...chineseDraft, executive_summary: "现在买入这只股票。" }), true);
+assert.equal(hasForbiddenPremarketTradingDirective({ ...grounded, executive_summary: "Allocate 25% to this position." }), true);
+assert.equal(hasForbiddenPremarketTradingDirective({ ...chineseDraft, executive_summary: "建议配置 20% 仓位。" }), true);
+assert.equal(hasForbiddenPremarketTradingDirective(grounded), false, "conditional bullish and bearish cases must not be blocked");
+
+const firstHash = createPremarketAiInputHash({ context, model: "gpt-4.1-mini", promptVersion: PREMARKET_AI_PROMPT_VERSION });
+const secondHash = createPremarketAiInputHash({ context: structuredClone(context), model: "gpt-4.1-mini", promptVersion: PREMARKET_AI_PROMPT_VERSION });
+const changedHash = createPremarketAiInputHash({ context: { ...context, researchItems: [research({ content: "Changed observation" })] }, model: "gpt-4.1-mini", promptVersion: PREMARKET_AI_PROMPT_VERSION });
+assert.equal(firstHash, secondHash, "equivalent context must produce a stable hash");
+assert.notEqual(firstHash, changedHash, "context changes must change the hash");
+
+const prompt = buildPremarketAiInstructions("en-US") + buildPremarketAiInput(context);
+assert.match(prompt, /VERIFIED NEWS[\s\S]*USER OBSERVATIONS[\s\S]*not verified fact/i);
+assert.match(prompt, /EXISTING USER PLAN[\s\S]*not a fact source/i);
+assert.match(prompt, /conditional scenario[\s\S]*Never say buy now/i);
+assert.equal(PREMARKET_AI_PROMPT_VERSION, "premarket-draft-v1");
+for (const forbiddenField of ["buy_score", "trade_now", "position_size"]) {
+  assert.equal(Object.hasOwn(grounded, forbiddenField), false);
+}
+const serviceSource = readFileSync(new URL("../lib/premarket-ai/service.ts", import.meta.url), "utf8");
+assert.match(serviceSource, /hasSufficientPremarketAiContext[\s\S]*PREMARKET_AI_INSUFFICIENT_CONTEXT[\s\S]*generatePremarketAiDraft/);
+
+console.log("Premarket AI pure-function self-check passed.");

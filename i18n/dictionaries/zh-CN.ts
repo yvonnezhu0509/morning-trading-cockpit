@@ -542,4 +542,11 @@ export const zhCN = {
   "error.AI_ANALYSIS_PERSISTENCE_FAILED": "分析结果未能保存，请重试。",
   "error.INVALID_AI_INSIGHTS_REQUEST": "AI 新闻洞察请求无效。",
   "error.AI_NEWS_INSIGHTS_LOAD_FAILED": "无法加载 AI 新闻洞察。",
+  "error.INVALID_PREMARKET_AI_REQUEST": "盘前计划 AI 草稿请求无效。",
+  "error.PREMARKET_AI_CONTEXT_FAILED": "无法加载盘前研究上下文。",
+  "error.PREMARKET_AI_TIMEOUT": "盘前计划 AI 草稿生成超时，请重试。",
+  "error.PREMARKET_AI_RATE_LIMITED": "盘前计划 AI 草稿请求暂时受限，请稍后重试。",
+  "error.PREMARKET_AI_INVALID_OUTPUT": "AI 草稿未通过必要的结构和安全校验。",
+  "error.PREMARKET_AI_INSUFFICIENT_CONTEXT": "当前研究上下文不足，暂时无法生成有价值的盘前草稿。",
+  "error.PREMARKET_AI_FAILED": "盘前计划 AI 草稿未能生成，请重试。",
 } as const;

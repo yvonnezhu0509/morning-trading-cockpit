@@ -544,4 +544,11 @@ export const enUS = {
   "error.AI_ANALYSIS_PERSISTENCE_FAILED": "The analysis result could not be saved. Please try again.",
   "error.INVALID_AI_INSIGHTS_REQUEST": "The AI news insights request is invalid.",
   "error.AI_NEWS_INSIGHTS_LOAD_FAILED": "Couldn’t load AI news insights.",
+  "error.INVALID_PREMARKET_AI_REQUEST": "The premarket AI draft request is invalid.",
+  "error.PREMARKET_AI_CONTEXT_FAILED": "The premarket research context could not be loaded.",
+  "error.PREMARKET_AI_TIMEOUT": "Premarket AI draft generation timed out. Please try again.",
+  "error.PREMARKET_AI_RATE_LIMITED": "Premarket AI draft generation is temporarily rate limited. Please try again later.",
+  "error.PREMARKET_AI_INVALID_OUTPUT": "The AI draft did not pass the required safety and structure checks.",
+  "error.PREMARKET_AI_INSUFFICIENT_CONTEXT": "There is not enough research context to generate a useful premarket draft yet.",
+  "error.PREMARKET_AI_FAILED": "The premarket AI draft could not be generated. Please try again.",
 } satisfies Dictionary;

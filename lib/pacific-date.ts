@@ -53,12 +53,27 @@ function getPacificOffsetMilliseconds(instant: Date): number {
   return representedAsUtc - instant.getTime();
 }
 
-function pacificMidnightUtc(date: string): string {
+export function getPacificDateTimeUtc(
+  date: string,
+  hour = 0,
+  minute = 0,
+): string {
   const [year, month, day] = date.split("-").map(Number);
-  const localMidnight = Date.UTC(year, month - 1, day);
-  let estimate = new Date(localMidnight);
+  if (
+    !year ||
+    !month ||
+    !day ||
+    !Number.isInteger(hour) ||
+    hour < 0 ||
+    hour > 23 ||
+    !Number.isInteger(minute) ||
+    minute < 0 ||
+    minute > 59
+  ) throw new Error("Invalid Pacific date time");
+  const localDateTime = Date.UTC(year, month - 1, day, hour, minute);
+  let estimate = new Date(localDateTime);
   for (let iteration = 0; iteration < 2; iteration += 1) {
-    estimate = new Date(localMidnight - getPacificOffsetMilliseconds(estimate));
+    estimate = new Date(localDateTime - getPacificOffsetMilliseconds(estimate));
   }
   return estimate.toISOString();
 }
@@ -68,7 +83,7 @@ export function getPacificDateUtcRange(date = getPacificDate()): {
   endExclusive: string;
 } {
   return {
-    start: pacificMidnightUtc(date),
-    endExclusive: pacificMidnightUtc(shiftCalendarDate(date, 1)),
+    start: getPacificDateTimeUtc(date),
+    endExclusive: getPacificDateTimeUtc(shiftCalendarDate(date, 1)),
   };
 }
