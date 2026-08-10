@@ -11,19 +11,33 @@ export type PremarketSaveResult = { success: true } | { success: false; errorCod
 
 type Props = {
   plan: PremarketPlan;
+  initialValues?: PremarketPlanOverviewInput;
+  aiApplied?: boolean;
+  onValuesChange?: (input: PremarketPlanOverviewInput) => void;
   onSave: (input: PremarketPlanOverviewInput) => Promise<PremarketSaveResult>;
 };
 
-export function PremarketPlanOverview({ plan, onSave }: Props) {
+export function PremarketPlanOverview({ plan, initialValues = plan, aiApplied = false, onValuesChange, onSave }: Props) {
   const { t } = useTranslation();
-  const [marketRegime, setMarketRegime] = useState(plan.marketRegime);
-  const [marketSummary, setMarketSummary] = useState(plan.marketSummary);
-  const [focusThemes, setFocusThemes] = useState(() => valuesToLines(plan.focusThemes));
-  const [keyRisks, setKeyRisks] = useState(() => valuesToLines(plan.keyRisks));
+  const [marketRegime, setMarketRegime] = useState(initialValues.marketRegime);
+  const [marketSummary, setMarketSummary] = useState(initialValues.marketSummary);
+  const [focusThemes, setFocusThemes] = useState(() => valuesToLines(initialValues.focusThemes));
+  const [keyRisks, setKeyRisks] = useState(() => valuesToLines(initialValues.keyRisks));
   const [isSaving, setIsSaving] = useState(false);
   const [errorCode, setErrorCode] = useState<AppErrorCode>();
   const [isSaved, setIsSaved] = useState(false);
   const frozen = plan.status === "frozen";
+
+  function reportValues(values: Partial<PremarketPlanOverviewInput>) {
+    onValuesChange?.({
+      marketRegime,
+      marketSummary,
+      focusThemes: linesToValues(focusThemes),
+      keyRisks: linesToValues(keyRisks),
+      ...values,
+    });
+    setIsSaved(false);
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,23 +71,24 @@ export function PremarketPlanOverview({ plan, onSave }: Props) {
         <div className="grid gap-5 lg:grid-cols-2">
           <label className="block text-sm font-medium text-slate-700">
             {t("premarket.overview.marketRegime")}
-            <input className={inputClass} value={marketRegime} onChange={(event) => setMarketRegime(event.target.value)} placeholder={t("premarket.overview.marketRegimePlaceholder")} disabled={frozen || isSaving} />
+            <input className={inputClass} value={marketRegime} onChange={(event) => { setMarketRegime(event.target.value); reportValues({ marketRegime: event.target.value }); }} placeholder={t("premarket.overview.marketRegimePlaceholder")} disabled={frozen || isSaving} />
           </label>
           <label className="block text-sm font-medium text-slate-700 lg:row-span-2">
             {t("premarket.overview.marketSummary")}
-            <textarea className={`${inputClass} min-h-32 resize-y`} value={marketSummary} onChange={(event) => setMarketSummary(event.target.value)} placeholder={t("premarket.overview.marketSummaryPlaceholder")} disabled={frozen || isSaving} />
+            <textarea className={`${inputClass} min-h-32 resize-y`} value={marketSummary} onChange={(event) => { setMarketSummary(event.target.value); reportValues({ marketSummary: event.target.value }); }} placeholder={t("premarket.overview.marketSummaryPlaceholder")} disabled={frozen || isSaving} />
           </label>
           <label className="block text-sm font-medium text-slate-700">
             {t("premarket.overview.focusThemes")}
-            <textarea className={`${inputClass} min-h-24 resize-y`} value={focusThemes} onChange={(event) => setFocusThemes(event.target.value)} disabled={frozen || isSaving} />
+            <textarea className={`${inputClass} min-h-24 resize-y`} value={focusThemes} onChange={(event) => { setFocusThemes(event.target.value); reportValues({ focusThemes: linesToValues(event.target.value) }); }} disabled={frozen || isSaving} />
             <span className="mt-1 block text-xs font-normal text-slate-500">{t("premarket.overview.focusThemesHelp")}</span>
           </label>
           <label className="block text-sm font-medium text-slate-700 lg:col-start-2">
             {t("premarket.overview.keyRisks")}
-            <textarea className={`${inputClass} min-h-24 resize-y`} value={keyRisks} onChange={(event) => setKeyRisks(event.target.value)} disabled={frozen || isSaving} />
+            <textarea className={`${inputClass} min-h-24 resize-y`} value={keyRisks} onChange={(event) => { setKeyRisks(event.target.value); reportValues({ keyRisks: linesToValues(event.target.value) }); }} disabled={frozen || isSaving} />
             <span className="mt-1 block text-xs font-normal text-slate-500">{t("premarket.overview.keyRisksHelp")}</span>
           </label>
         </div>
+        {aiApplied ? <p role="status" className="rounded-lg bg-teal-50 px-3 py-2 text-sm font-medium text-teal-800">{t("premarket.ai.appliedToForm")}</p> : null}
         {!frozen ? (
           <div>
             <button type="submit" disabled={isSaving} className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60">

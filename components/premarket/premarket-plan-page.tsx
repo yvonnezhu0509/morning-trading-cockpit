@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Lock, Plus, RefreshCw, Unlock } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { PremarketAiDraft } from "@/components/premarket/premarket-ai-draft";
 import { PremarketEmptyState } from "@/components/premarket/premarket-empty-state";
 import { PremarketPlanItemEditor } from "@/components/premarket/premarket-plan-item-editor";
 import { PremarketPlanOverview, type PremarketSaveResult } from "@/components/premarket/premarket-plan-overview";
@@ -11,6 +12,12 @@ import { useTranslation } from "@/hooks/use-translation";
 import type { TranslationKey, TranslationValues } from "@/i18n/get-dictionary";
 import { ERROR_TRANSLATION_KEYS, type AppErrorCode } from "@/lib/app-errors";
 import { sortPremarketItems } from "@/lib/premarket-plan";
+import {
+  hasPremarketOverviewContent,
+  hasPremarketStockContent,
+  mapPremarketAiOverviewToInput,
+  mapPremarketAiStockToInput,
+} from "@/lib/premarket-ai/ui-mapping";
 import {
   ensurePremarketPlanFromWatchlist,
   getPremarketPlan,
@@ -21,6 +28,7 @@ import {
   updatePremarketPlanSummary,
 } from "@/lib/premarket-plan-supabase";
 import type { PremarketPlan, PremarketPlanItem, PremarketPlanItemInput, PremarketPlanOverviewInput } from "@/types/premarket-plan";
+import type { PremarketAiDraft as PremarketAiDraftValue } from "@/types/premarket-ai";
 
 type Message = { key: TranslationKey; values?: TranslationValues };
 type Props = { initialPlanDate: string };
@@ -30,7 +38,7 @@ function errorCode(error: unknown, fallback: AppErrorCode): AppErrorCode {
 }
 
 export function PremarketPlanPage({ initialPlanDate }: Props) {
-  const { t } = useTranslation();
+  const { locale, t } = useTranslation();
   const [selectedDate, setSelectedDate] = useState(initialPlanDate);
   const [plan, setPlan] = useState<PremarketPlan | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -41,12 +49,22 @@ export function PremarketPlanPage({ initialPlanDate }: Props) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
   const [editingItem, setEditingItem] = useState<PremarketPlanItem>();
+  const [overviewApplication, setOverviewApplication] = useState<{ revision: number; input: PremarketPlanOverviewInput }>();
+  const [stockApplication, setStockApplication] = useState<{ revision: number; ticker: string; input: PremarketPlanItemInput }>();
+  const overviewDraftRef = useRef<PremarketPlanOverviewInput | undefined>(undefined);
+  const applicationRevisionRef = useRef(0);
   const requestIdRef = useRef(0);
 
   const retrievePlan = useCallback(async (planDate: string, requestId: number) => {
     try {
       const nextPlan = await getPremarketPlan(planDate);
-      if (requestId === requestIdRef.current) setPlan(nextPlan);
+      if (requestId === requestIdRef.current) {
+        setPlan(nextPlan);
+        overviewDraftRef.current = nextPlan ? planOverviewInput(nextPlan) : undefined;
+        setOverviewApplication(undefined);
+        setStockApplication(undefined);
+        setEditingItem(undefined);
+      }
     } catch (error) {
       if (requestId === requestIdRef.current) {
         setPlan(null);
@@ -69,6 +87,10 @@ export function PremarketPlanPage({ initialPlanDate }: Props) {
     setActionError(undefined);
     setNotice(undefined);
     setPlan(null);
+    setEditingItem(undefined);
+    setOverviewApplication(undefined);
+    setStockApplication(undefined);
+    overviewDraftRef.current = undefined;
     setSelectedDate(value);
   }
 
@@ -94,6 +116,7 @@ export function PremarketPlanPage({ initialPlanDate }: Props) {
     try {
       const nextPlan = await ensurePremarketPlanFromWatchlist(selectedDate);
       setPlan(nextPlan);
+      overviewDraftRef.current = planOverviewInput(nextPlan);
       setNotice({ key: nextPlan.items.length ? "premarket.notice.created" : "premarket.notice.createdEmpty" });
     } catch (error) {
       setActionError(errorCode(error, "CREATE_FAILED"));
@@ -124,10 +147,37 @@ export function PremarketPlanPage({ initialPlanDate }: Props) {
     try {
       const updated = await updatePremarketPlanSummary(plan.id, input);
       setPlan((current) => current ? { ...updated, items: current.items } : current);
+      overviewDraftRef.current = input;
       return { success: true };
     } catch (error) {
       return { success: false, errorCode: errorCode(error, "UPDATE_FAILED") };
     }
+  }
+
+  function applyAiOverview(draft: PremarketAiDraftValue): boolean {
+    if (!plan || plan.status === "frozen") return false;
+    const current = overviewDraftRef.current ?? planOverviewInput(plan);
+    if (hasPremarketOverviewContent(current) && !window.confirm(t("premarket.ai.overviewOverwriteConfirm"))) return false;
+    const input = mapPremarketAiOverviewToInput(draft);
+    overviewDraftRef.current = input;
+    setOverviewApplication({ revision: ++applicationRevisionRef.current, input });
+    return true;
+  }
+
+  function applyAiStock(stock: PremarketAiDraftValue["focus_stocks"][number]): boolean {
+    if (!plan || plan.status === "frozen") return false;
+    const item = plan.items.find((candidate) => candidate.ticker === stock.ticker);
+    if (!item) return false;
+    if (hasPremarketStockContent(item) && !window.confirm(t("premarket.ai.stockOverwriteConfirm"))) return false;
+    const input = mapPremarketAiStockToInput(stock);
+    setStockApplication({ revision: ++applicationRevisionRef.current, ticker: item.ticker, input });
+    setEditingItem(item);
+    return true;
+  }
+
+  function openItem(item: PremarketPlanItem) {
+    setStockApplication(undefined);
+    setEditingItem(item);
   }
 
   async function saveItem(input: PremarketPlanItemInput): Promise<PremarketSaveResult> {
@@ -194,14 +244,38 @@ export function PremarketPlanPage({ initialPlanDate }: Props) {
               <Stat label={t("premarket.stats.ignore")} value={String(classificationCounts.ignore)} />
             </section>
             <div className="flex justify-end"><button type="button" onClick={() => void changeStatus()} disabled={isChangingStatus} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">{isChangingStatus ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : plan.status === "frozen" ? <Unlock className="size-4" aria-hidden="true" /> : <Lock className="size-4" aria-hidden="true" />}{t(plan.status === "frozen" ? "premarket.unfreeze" : "premarket.freeze")}</button></div>
-            <PremarketPlanOverview key={plan.id} plan={plan} onSave={saveOverview} />
-            <PremarketPlanTable items={plan.items} onOpen={setEditingItem} />
+            <PremarketPlanOverview
+              key={`${plan.id}:${overviewApplication?.revision ?? 0}`}
+              plan={plan}
+              initialValues={overviewApplication?.input ?? planOverviewInput(plan)}
+              aiApplied={Boolean(overviewApplication)}
+              onValuesChange={(input) => { overviewDraftRef.current = input; }}
+              onSave={saveOverview}
+            />
+            <PremarketAiDraft
+              key={`${plan.id}:${locale}`}
+              planDate={plan.planDate}
+              locale={locale}
+              frozen={plan.status === "frozen"}
+              onApplyOverview={applyAiOverview}
+              onApplyStock={applyAiStock}
+            />
+            <PremarketPlanTable items={plan.items} onOpen={openItem} />
           </div>
         )}
       </main>
-      {editingItem && plan ? <PremarketPlanItemEditor key={editingItem.id} item={editingItem} frozen={plan.status === "frozen"} onClose={() => setEditingItem(undefined)} onSave={saveItem} /> : null}
+      {editingItem && plan ? <PremarketPlanItemEditor key={`${editingItem.id}:${stockApplication?.ticker === editingItem.ticker ? stockApplication.revision : 0}`} item={editingItem} initialValues={stockApplication?.ticker === editingItem.ticker ? stockApplication.input : undefined} aiApplied={stockApplication?.ticker === editingItem.ticker} frozen={plan.status === "frozen"} onClose={() => setEditingItem(undefined)} onSave={saveItem} /> : null}
     </>
   );
+}
+
+function planOverviewInput(plan: PremarketPlan): PremarketPlanOverviewInput {
+  return {
+    marketRegime: plan.marketRegime,
+    marketSummary: plan.marketSummary,
+    focusThemes: plan.focusThemes,
+    keyRisks: plan.keyRisks,
+  };
 }
 
 function Stat({ label, value }: { label: string; value: string }) {

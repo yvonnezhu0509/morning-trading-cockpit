@@ -15,23 +15,25 @@ import {
 type SaveResult = { success: true } | { success: false; errorCode: AppErrorCode };
 type Props = {
   item: PremarketPlanItem;
+  initialValues?: PremarketPlanItemInput;
+  aiApplied?: boolean;
   frozen: boolean;
   onClose: () => void;
   onSave: (input: PremarketPlanItemInput) => Promise<SaveResult>;
 };
 
-export function PremarketPlanItemEditor({ item, frozen, onClose, onSave }: Props) {
+export function PremarketPlanItemEditor({ item, initialValues = item, aiApplied = false, frozen, onClose, onSave }: Props) {
   const { t } = useTranslation();
-  const [classification, setClassification] = useState(item.classification);
-  const [direction, setDirection] = useState(item.direction);
-  const [importance, setImportance] = useState(String(item.importanceScore));
-  const [catalystSummary, setCatalystSummary] = useState(item.catalystSummary);
-  const [whatChanged, setWhatChanged] = useState(item.whatChanged);
-  const [bullCase, setBullCase] = useState(item.bullCase);
-  const [bearCase, setBearCase] = useState(item.bearCase);
-  const [triggers, setTriggers] = useState(() => valuesToLines(item.triggerConditions));
-  const [invalidations, setInvalidations] = useState(() => valuesToLines(item.invalidationConditions));
-  const [doNotTrade, setDoNotTrade] = useState(() => valuesToLines(item.doNotTradeConditions));
+  const [classification, setClassification] = useState(initialValues.classification);
+  const [direction, setDirection] = useState(initialValues.direction);
+  const [importance, setImportance] = useState(String(initialValues.importanceScore));
+  const [catalystSummary, setCatalystSummary] = useState(initialValues.catalystSummary);
+  const [whatChanged, setWhatChanged] = useState(initialValues.whatChanged);
+  const [bullCase, setBullCase] = useState(initialValues.bullCase);
+  const [bearCase, setBearCase] = useState(initialValues.bearCase);
+  const [triggers, setTriggers] = useState(() => valuesToLines(initialValues.triggerConditions));
+  const [invalidations, setInvalidations] = useState(() => valuesToLines(initialValues.invalidationConditions));
+  const [doNotTrade, setDoNotTrade] = useState(() => valuesToLines(initialValues.doNotTradeConditions));
   const [isSaving, setIsSaving] = useState(false);
   const [errorCode, setErrorCode] = useState<AppErrorCode>();
   const [isSaved, setIsSaved] = useState(false);
@@ -80,6 +82,7 @@ export function PremarketPlanItemEditor({ item, frozen, onClose, onSave }: Props
         </header>
         <form onSubmit={handleSubmit} className="space-y-6 p-5 sm:p-6">
           {frozen ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{t("premarket.editor.frozenNotice")}</p> : null}
+          {aiApplied ? <p role="status" className="rounded-lg bg-teal-50 px-3 py-2 text-sm font-medium text-teal-800">{t("premarket.ai.appliedToForm")}</p> : null}
           <fieldset disabled={frozen || isSaving} className="space-y-6 disabled:opacity-80">
             <div className="grid gap-4 sm:grid-cols-3">
               <label className="text-sm font-medium text-slate-700">{t("premarket.table.classification")}

@@ -26,6 +26,12 @@ import {
   parsePremarketAiDraftRequest,
 } from "../lib/premarket-ai/request.ts";
 import { validatePremarketAiDraft } from "../lib/premarket-ai/validator.ts";
+import {
+  hasPremarketOverviewContent,
+  hasPremarketStockContent,
+  mapPremarketAiOverviewToInput,
+  mapPremarketAiStockToInput,
+} from "../lib/premarket-ai/ui-mapping.ts";
 import { getPacificDate } from "../lib/pacific-date.ts";
 
 const validDraft = {
@@ -96,6 +102,35 @@ assert.deepEqual(grounded.focus_themes[0].related_tickers, ["NVDA"]);
 assert.deepEqual(grounded.market_risks[0].affected_tickers, ["NVDA"]);
 assert.deepEqual(grounded.focus_stocks[0].source_types, ["news", "user_observation"]);
 assert.equal(isPremarketAiDraftGrounded(grounded, ["NVDA", "AMD"]), true);
+
+const mappedOverview = mapPremarketAiOverviewToInput(grounded);
+assert.equal(mappedOverview.marketRegime, "mixed");
+assert.equal(mappedOverview.marketSummary, grounded.executive_summary);
+assert.deepEqual(mappedOverview.focusThemes, ["Semiconductor guidance — Fresh guidance may affect sector expectations before the open."]);
+assert.deepEqual(mappedOverview.keyRisks, ["Evidence remains incomplete — Some inputs are user observations without verified news support."]);
+assert.equal(hasPremarketOverviewContent(mappedOverview), true);
+assert.equal(hasPremarketOverviewContent({ marketRegime: "", marketSummary: "", focusThemes: [], keyRisks: [] }), false);
+
+const mappedStock = mapPremarketAiStockToInput(grounded.focus_stocks[0]);
+assert.deepEqual(mappedStock, {
+  classification: "actionable",
+  direction: "mixed",
+  importanceScore: 78,
+  catalystSummary: "A guidance update is the primary catalyst.",
+  whatChanged: "The company supplied new guidance.",
+  bullCase: "If peers confirm and the update receives follow-through, the bullish scenario gains support.",
+  bearCase: "If peers weaken and the initial reaction fails, the bearish scenario becomes more relevant.",
+  triggerConditions: ["Look for sector confirmation and sustained follow-through."],
+  invalidationConditions: ["The scenario weakens if the catalyst is not confirmed by peers."],
+  doNotTradeConditions: ["Stand aside when reactions conflict and breadth remains weak."],
+});
+const emptyPlanItem = {
+  id: "item", planId: "plan", ticker: "NVDA", classification: "watch", direction: "unclear", importanceScore: 0,
+  catalystSummary: "", whatChanged: "", bullCase: "", bearCase: "", triggerConditions: [], invalidationConditions: [],
+  doNotTradeConditions: [], aiConfidence: null, sourceCount: 0, createdAt: "2026-08-11T00:00:00.000Z", updatedAt: "2026-08-11T00:00:00.000Z",
+};
+assert.equal(hasPremarketStockContent(emptyPlanItem), false, "an untouched stock form should not require overwrite confirmation");
+assert.equal(hasPremarketStockContent({ ...emptyPlanItem, bullCase: "User-authored case" }), true, "user plan content must require overwrite confirmation");
 
 assert.equal(isValidPremarketAiPlanDate("2026-08-11"), true);
 assert.equal(isValidPremarketAiPlanDate("2026-02-30"), false);
@@ -228,5 +263,12 @@ for (const forbiddenField of ["buy_score", "trade_now", "position_size"]) {
 }
 const serviceSource = readFileSync(new URL("../lib/premarket-ai/service.ts", import.meta.url), "utf8");
 assert.match(serviceSource, /hasSufficientPremarketAiContext[\s\S]*PREMARKET_AI_INSUFFICIENT_CONTEXT[\s\S]*generatePremarketAiDraft/);
+const clientSource = readFileSync(new URL("../lib/premarket-ai/client.ts", import.meta.url), "utf8");
+assert.match(clientSource, /planDate:\s*input\.planDate[\s\S]*locale:\s*input\.locale[\s\S]*force:\s*input\.force/);
+assert.doesNotMatch(clientSource, /title:\s*input\.|summary:\s*input\.|ticker:\s*input\./, "the client must never send news or plan content to the draft API");
+const uiSource = readFileSync(new URL("../components/premarket/premarket-ai-draft.tsx", import.meta.url), "utf8");
+assert.match(uiSource, /AbortController[\s\S]*requestIdRef/);
+assert.match(uiSource, /onClick=\{\(\) => void generate\(hasDraft\)\}/, "draft generation must remain a manual action");
+assert.match(uiSource, /disabled=\{isGenerating\}/, "concurrent generate and regenerate requests must be disabled");
 
 console.log("Premarket AI pure-function self-check passed.");

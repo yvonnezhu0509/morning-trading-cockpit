@@ -139,3 +139,9 @@ export type PremarketAiDraftResponse = {
   draft: PremarketAiDraft;
   metadata: PremarketAiDraftMetadata;
 };
+
+export type PremarketAiDraftErrorResponse = {
+  ok: false;
+  code: string;
+  message: string;
+};
