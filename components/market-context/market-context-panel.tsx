@@ -4,17 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Gauge, LoaderCircle, RefreshCw } from "lucide-react";
 import { MarketContextCard } from "@/components/market-context/market-context-card";
 import { useTranslation } from "@/hooks/use-translation";
-import type { TranslationKey } from "@/i18n/get-dictionary";
 import { ERROR_TRANSLATION_KEYS, type AppErrorCode } from "@/lib/app-errors";
 import { MarketContextClientError, requestMarketContext } from "@/lib/market-context/client";
-import type { MarketContextQuote, MarketContextSnapshot } from "@/types/market-context";
-
-const groups = [
-  { key: "marketContext.group.market", roles: new Set<MarketContextQuote["role"]>(["broad_market"]) },
-  { key: "marketContext.group.growthTech", roles: new Set<MarketContextQuote["role"]>(["growth_tech"]) },
-  { key: "marketContext.group.risk", roles: new Set<MarketContextQuote["role"]>(["volatility"]) },
-  { key: "marketContext.group.breadth", roles: new Set<MarketContextQuote["role"]>(["small_caps", "semiconductors"]) },
-] as const satisfies ReadonlyArray<{ key: TranslationKey; roles: ReadonlySet<MarketContextQuote["role"]> }>;
+import { MARKET_CONTEXT_GROUPS } from "@/lib/market-context/constants";
+import type { MarketContextSnapshot } from "@/types/market-context";
 
 export function MarketContextPanel() {
   const { locale, t } = useTranslation();
@@ -73,6 +66,7 @@ export function MarketContextPanel() {
     () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
     [locale],
   );
+  const assetsById = new Map(snapshot?.assets.map((asset) => [asset.assetId, asset]) ?? []);
 
   return (
     <section aria-labelledby="market-context-title" aria-busy={isLoading} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 sm:p-6">
@@ -90,10 +84,15 @@ export function MarketContextPanel() {
 
       {!snapshot && isLoading ? <LoadingGrid label={t("marketContext.loading")} /> : snapshot ? (
         <div className="mt-6 space-y-6">
-          {groups.map((group) => {
-            const assets = snapshot.assets.filter((asset) => group.roles.has(asset.role));
+          {MARKET_CONTEXT_GROUPS.map((group) => {
+            const assets = group.assetIds.flatMap((assetId) => {
+              const asset = assetsById.get(assetId);
+              return asset ? [asset] : [];
+            });
             if (!assets.length) return null;
-            return <section key={group.key} aria-labelledby={`${group.key}-heading`.replaceAll(".", "-")}><h3 id={`${group.key}-heading`.replaceAll(".", "-")} className="text-sm font-semibold uppercase tracking-[0.1em] text-slate-500">{t(group.key)}</h3><div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{assets.map((quote) => <MarketContextCard key={quote.assetId} quote={quote} />)}</div></section>;
+            const headingId = `market-context-${group.id}-heading`;
+            const columns = group.id === "market" ? "xl:grid-cols-4" : "xl:grid-cols-3";
+            return <section key={group.id} aria-labelledby={headingId}><h3 id={headingId} className="text-sm font-semibold uppercase tracking-[0.1em] text-slate-500">{t(group.labelKey)}</h3><div className={`mt-3 grid gap-3 md:grid-cols-2 ${columns}`}>{assets.map((quote) => <MarketContextCard key={quote.assetId} quote={quote} />)}</div></section>;
           })}
           <p className="text-xs text-slate-400">{t("marketContext.asOf")}: <time dateTime={snapshot.asOf}>{dateFormatter.format(new Date(snapshot.asOf))}</time></p>
         </div>

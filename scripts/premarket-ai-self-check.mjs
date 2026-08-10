@@ -229,18 +229,23 @@ const marketAsset = (symbol) => {
   return definition;
 };
 const marketFetchedAt = "2026-08-11T12:00:00.000Z";
-const marketSnapshot = (asOf, spyCurrent = 646.25) => createMarketContextSnapshot([
+const marketSnapshot = (asOf, qqqCurrent = 646.25) => createMarketContextSnapshot([
   availableMarketContextQuote(
     marketAsset("SMH"),
     { c: 310, d: 3, dp: 0.977, h: 312, l: 305, o: 306, pc: 307 },
     marketFetchedAt,
   ),
   availableMarketContextQuote(
-    marketAsset("SPY"),
+    marketAsset("IGV"),
+    { c: 108, d: 2, dp: 1.887, h: 109, l: 104, o: 105, pc: 106 },
+    marketFetchedAt,
+  ),
+  availableMarketContextQuote(
+    marketAsset("QQQ"),
     {
-      c: spyCurrent,
-      d: spyCurrent - 647.5,
-      dp: ((spyCurrent - 647.5) / 647.5) * 100,
+      c: qqqCurrent,
+      d: qqqCurrent - 647.5,
+      dp: ((qqqCurrent - 647.5) / 647.5) * 100,
       h: 648,
       l: 644,
       o: 647,
@@ -256,17 +261,17 @@ const normalizedMarketContext = normalizeMarketContextForPremarketAi(
 );
 assert.deepEqual(
   normalizedMarketContext.availableAssets.map((item) => item.displaySymbol),
-  ["SPY", "SMH"],
+  ["QQQ", "SMH", "IGV"],
   "available assets must follow the fixed Market Context universe order",
 );
 assert.deepEqual(
   normalizedMarketContext.unavailableAssets.map((item) => item.displaySymbol),
-  ["SPX", "VOO", "NDX", "QQQ", "VIX", "IWM"],
+  ["SPX", "NDX", "VIX", "IWM"],
   "missing and failed assets must remain explicit in fixed universe order",
 );
 const normalizedMarketPromptValue = marketContextPromptValue(normalizedMarketContext);
 assert.equal(normalizedMarketPromptValue.available_benchmarks.every((item) => item.status === "available"), true);
-assert.deepEqual(normalizedMarketPromptValue.unavailable_benchmarks, ["SPX", "VOO", "NDX", "QQQ", "VIX", "IWM"]);
+assert.deepEqual(normalizedMarketPromptValue.unavailable_benchmarks, ["SPX", "NDX", "VIX", "IWM"]);
 assert.doesNotMatch(JSON.stringify(normalizedMarketPromptValue), /provider_error|null/, "prompt data must omit provider errors and null quote fields");
 
 const context = {
@@ -378,15 +383,18 @@ assert.match(prompt, /ACTIVE_WATCHLIST[\s\S]*CURRENT_MARKET_CONTEXT[\s\S]*VERIFI
 assert.match(prompt, /VERIFIED NEWS[\s\S]*USER OBSERVATIONS[\s\S]*not verified fact/i);
 assert.match(prompt, /EXISTING USER PLAN[\s\S]*not a fact source/i);
 assert.match(prompt, /conditional scenario[\s\S]*Never say buy now/i);
-assert.match(prompt, /SPY and VOO[\s\S]*never be described as SPX values/i);
+assert.match(prompt, /SPX is the S&P 500 index/i);
 assert.match(prompt, /QQQ[\s\S]*never be described as NDX values/i);
+assert.match(prompt, /software = software-sector benchmark/i);
+assert.match(prompt, /IGV is a software-sector ETF/i);
+assert.match(prompt, /"role": "software"/, "the prompt must carry the software benchmark role");
 assert.match(prompt, /Never infer a VIX value or direction from another asset/i);
 assert.match(prompt, /current snapshot[\s\S]*not a historical series/i);
 assert.match(prompt, /sustained rise[\s\S]*confirmed trend[\s\S]*all-day strength/i);
 assert.match(prompt, /futures curve[\s\S]*advance\/decline breadth[\s\S]*options skew[\s\S]*Treasury yields[\s\S]*volume profile[\s\S]*support\/resistance/i);
 assert.match(prompt, /Every focus stock requires ticker-specific evidence[\s\S]*Market Context[\s\S]*must never create a focus stock by itself/i);
 assert.match(prompt, /Prefer mixed when evidence conflicts[\s\S]*Prefer unclear when important benchmarks are broadly unavailable/i);
-assert.match(prompt, /"role": "broad_market"/, "the prompt must carry explicit benchmark roles");
+assert.match(prompt, /"role": "growth_tech"/, "the prompt must carry explicit benchmark roles");
 const unavailableMarketPrompt = buildPremarketAiInput({
   ...context,
   marketContext: unavailablePremarketAiMarketContext(MARKET_CONTEXT_UNIVERSE),

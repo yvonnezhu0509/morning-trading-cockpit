@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { MARKET_CONTEXT_SUCCESS_TTL_MS, MarketContextSnapshotCache } from "../lib/market-context/cache.ts";
-import { MARKET_CONTEXT_UNIVERSE } from "../lib/market-context/constants.ts";
+import { MARKET_CONTEXT_GROUPS, MARKET_CONTEXT_UNIVERSE } from "../lib/market-context/constants.ts";
 import { formatMarketContextValue } from "../lib/market-context/format.ts";
 import { applyFmpIndexFallback, supportsFmpIndexFallback } from "../lib/market-context/provider-policy.ts";
+import { normalizeMarketContextForPremarketAi } from "../lib/premarket-ai/market-context.ts";
 import {
   availableMarketContextQuote,
   createMarketContextSnapshot,
@@ -14,19 +15,37 @@ import {
 } from "../lib/market-context/validation.ts";
 
 const bySymbol = new Map(MARKET_CONTEXT_UNIVERSE.map((asset) => [asset.displaySymbol, asset]));
-for (const symbol of ["VIX", "NDX", "SPX", "SPY", "VOO", "QQQ", "IWM", "SMH"]) {
+const expectedSymbols = ["SPX", "NDX", "VIX", "IWM", "QQQ", "SMH", "IGV"];
+assert.equal(MARKET_CONTEXT_UNIVERSE.length, 7, "Market Context must contain exactly seven assets");
+assert.deepEqual(MARKET_CONTEXT_UNIVERSE.map((asset) => asset.displaySymbol), expectedSymbols);
+for (const symbol of expectedSymbols) {
   assert.equal(bySymbol.has(symbol), true, `default universe must include ${symbol}`);
 }
+assert.equal(bySymbol.has("SPY"), false, "SPY must be removed from Market Context");
+assert.equal(bySymbol.has("VOO"), false, "VOO must be removed from Market Context");
 for (const symbol of ["SPX", "NDX", "VIX"]) assert.equal(bySymbol.get(symbol).assetType, "index");
-for (const symbol of ["SPY", "VOO", "QQQ", "IWM", "SMH"]) assert.equal(bySymbol.get(symbol).assetType, "etf");
+for (const symbol of ["IWM", "QQQ", "SMH", "IGV"]) assert.equal(bySymbol.get(symbol).assetType, "etf");
 assert.equal(bySymbol.get("VIX").role, "volatility");
 assert.equal(bySymbol.get("SMH").role, "semiconductors");
+assert.equal(bySymbol.get("IGV").role, "software");
+assert.equal(bySymbol.get("IGV").provider, "finnhub");
+assert.equal(bySymbol.get("IGV").providerSymbol, "IGV");
 assert.equal(bySymbol.get("SPX").providerSymbol, "^GSPC");
 assert.equal(bySymbol.get("NDX").providerSymbol, "^NDX");
 assert.equal(bySymbol.get("VIX").providerSymbol, "^VIX");
 assert.notEqual(bySymbol.get("SPX").displaySymbol, bySymbol.get("SPX").providerSymbol, "display and provider symbols must remain separate");
 assert.equal(bySymbol.get("SPX").quoteCapability, "experimental");
-assert.equal(bySymbol.get("SPY").quoteCapability, "supported");
+assert.equal(bySymbol.get("IGV").quoteCapability, "supported");
+
+const groupSymbols = (groupId) => {
+  const group = MARKET_CONTEXT_GROUPS.find((item) => item.id === groupId);
+  assert.ok(group, `missing ${groupId} Market Context group`);
+  const byId = new Map(MARKET_CONTEXT_UNIVERSE.map((asset) => [asset.id, asset.displaySymbol]));
+  return group.assetIds.map((assetId) => byId.get(assetId));
+};
+assert.equal(MARKET_CONTEXT_GROUPS.length, 2);
+assert.deepEqual(groupSymbols("market"), ["SPX", "NDX", "VIX", "IWM"]);
+assert.deepEqual(groupSymbols("technology"), ["QQQ", "SMH", "IGV"]);
 
 assert.equal(parseFinnhubQuote(null), null);
 assert.equal(parseFinnhubQuote({ c: 0, d: 0, dp: 0, h: 0, l: 0, o: 0, pc: 0 }), null, "all-zero quote must be unavailable");
@@ -83,7 +102,7 @@ assert.deepEqual(premiumResult, { ok: false, status: "provider_error" });
 assert.doesNotMatch(JSON.stringify(premiumResult), /premium|subscription/i, "FMP provider text must not escape validation");
 
 const fetchedAt = "2026-08-10T12:00:00.000Z";
-const available = availableMarketContextQuote(bySymbol.get("SPY"), parsed, fetchedAt);
+const available = availableMarketContextQuote(bySymbol.get("IWM"), parsed, fetchedAt);
 const unavailable = unavailableMarketContextQuote(bySymbol.get("VIX"), "unavailable");
 const providerError = unavailableMarketContextQuote(bySymbol.get("NDX"), "provider_error");
 const partialSnapshot = createMarketContextSnapshot([available, unavailable, providerError], fetchedAt);
@@ -141,7 +160,7 @@ assert.equal(ndxResult, ndxFinnhubUnavailable, "NDX must remain unavailable with
 assert.deepEqual(fmpCalls, []);
 assert.equal(supportsFmpIndexFallback(bySymbol.get("NDX")), false);
 
-for (const symbol of ["SPY", "QQQ"]) {
+for (const symbol of ["IWM", "QQQ", "SMH", "IGV"]) {
   const finnhubQuote = availableMarketContextQuote(bySymbol.get(symbol), parsed, fetchedAt);
   const result = await applyFmpIndexFallback({
     asset: bySymbol.get(symbol),
@@ -155,11 +174,24 @@ for (const symbol of ["SPY", "QQQ"]) {
   assert.equal(result.provider, "finnhub");
 }
 assert.deepEqual(fmpCalls, []);
-const spyWithoutFmpKey = await applyFmpIndexFallback({
-  asset: bySymbol.get("SPY"),
+const iwmWithoutFmpKey = await applyFmpIndexFallback({
+  asset: bySymbol.get("IWM"),
   finnhubQuote: available,
 });
-assert.equal(spyWithoutFmpKey, available, "a missing FMP key must not affect Finnhub ETF quotes");
+assert.equal(iwmWithoutFmpKey, available, "a missing FMP key must not affect Finnhub ETF quotes");
+
+const reversedAvailableQuotes = [...MARKET_CONTEXT_UNIVERSE]
+  .reverse()
+  .map((asset) => availableMarketContextQuote(asset, parsed, fetchedAt));
+const normalizedAiContext = normalizeMarketContextForPremarketAi(
+  createMarketContextSnapshot(reversedAvailableQuotes, fetchedAt),
+  MARKET_CONTEXT_UNIVERSE,
+);
+assert.deepEqual(
+  normalizedAiContext.availableAssets.map((asset) => asset.displaySymbol),
+  expectedSymbols,
+  "Premarket AI Market Context must use the stable universe order",
+);
 
 assert.equal(MARKET_CONTEXT_SUCCESS_TTL_MS, 60_000);
 const cache = new MarketContextSnapshotCache();
@@ -214,5 +246,18 @@ const premarketPageSource = readFileSync(new URL("../components/premarket/premar
 assert.ok(premarketPageSource.indexOf("<MarketContextPanel") < premarketPageSource.indexOf("<PremarketPlanOverview\n"), "Premarket Plan must show Market Context before the editable overview");
 const premarketAiMarketContextSource = readFileSync(new URL("../lib/premarket-ai/market-context.ts", import.meta.url), "utf8");
 assert.doesNotMatch(premarketAiMarketContextSource, /quote\.provider/, "provider selection must not change AI asset semantics");
+const premarketAiPromptSource = readFileSync(new URL("../lib/premarket-ai/prompt.ts", import.meta.url), "utf8");
+assert.match(premarketAiPromptSource, /software = software-sector benchmark/);
+assert.match(premarketAiPromptSource, /IGV is a software-sector ETF/);
+assert.match(premarketAiPromptSource, /IGV strength or weakness cannot by itself add CRM, NOW, PLTR/);
+assert.match(premarketAiPromptSource, /Every focus stock requires ticker-specific evidence/);
+assert.match(premarketAiPromptSource, /QQQ is a tradable ETF tracking the Nasdaq-100[\s\S]*must never be described as NDX values/);
+const marketPanelSource = readFileSync(new URL("../components/market-context/market-context-panel.tsx", import.meta.url), "utf8");
+assert.match(marketPanelSource, /MARKET_CONTEXT_GROUPS/);
+assert.doesNotMatch(marketPanelSource, /growthTech|group\.risk|group\.breadth/);
+const enDictionarySource = readFileSync(new URL("../i18n/dictionaries/en-US.ts", import.meta.url), "utf8");
+const zhDictionarySource = readFileSync(new URL("../i18n/dictionaries/zh-CN.ts", import.meta.url), "utf8");
+assert.match(enDictionarySource, /"marketContext\.group\.technology": "Technology"/);
+assert.match(zhDictionarySource, /"marketContext\.group\.technology": "科技"/);
 
 console.log("Market Context pure-function self-check passed.");

@@ -10,7 +10,14 @@ import type {
 } from "@/types/market-context";
 
 const assetTypes = new Set<MarketContextAssetType>(["index", "etf"]);
-const roles = new Set<MarketContextRole>(["broad_market", "growth_tech", "volatility", "small_caps", "semiconductors"]);
+const roles = new Set<MarketContextRole>([
+  "broad_market",
+  "growth_tech",
+  "volatility",
+  "small_caps",
+  "semiconductors",
+  "software",
+]);
 const statuses = new Set<MarketContextQuoteStatus>(["available", "unavailable", "provider_error"]);
 const capabilities = new Set<MarketContextQuoteCapability>(["supported", "experimental"]);
 const providers = new Set<MarketContextProvider>(["finnhub", "fmp"]);

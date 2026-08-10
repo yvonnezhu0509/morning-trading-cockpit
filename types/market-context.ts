@@ -5,6 +5,7 @@ export const MARKET_CONTEXT_ROLES = [
   "volatility",
   "small_caps",
   "semiconductors",
+  "software",
 ] as const;
 export const MARKET_CONTEXT_QUOTE_STATUSES = ["available", "unavailable", "provider_error"] as const;
 
