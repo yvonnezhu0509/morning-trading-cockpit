@@ -23,10 +23,15 @@ export type MarketContextAssetDefinition = {
   role: MarketContextRole;
   provider: "finnhub";
   providerSymbol: string;
+  tradingViewSymbol: string;
+  tradingViewUrl: string;
   quoteCapability: MarketContextQuoteCapability;
 };
 
-export type MarketContextQuote = Omit<MarketContextAssetDefinition, "id" | "provider"> & {
+export type MarketContextQuote = Omit<
+  MarketContextAssetDefinition,
+  "id" | "provider" | "tradingViewSymbol" | "tradingViewUrl"
+> & {
   assetId: string;
   provider: MarketContextProvider;
   status: MarketContextQuoteStatus;

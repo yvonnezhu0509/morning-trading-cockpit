@@ -3,17 +3,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Gauge, LoaderCircle, RefreshCw } from "lucide-react";
 import { MarketContextCard } from "@/components/market-context/market-context-card";
+import { MarketContextChartPanel } from "@/components/market-context/market-context-chart-panel";
 import { useTranslation } from "@/hooks/use-translation";
 import { ERROR_TRANSLATION_KEYS, type AppErrorCode } from "@/lib/app-errors";
 import { MarketContextClientError, requestMarketContext } from "@/lib/market-context/client";
-import { MARKET_CONTEXT_GROUPS } from "@/lib/market-context/constants";
-import type { MarketContextSnapshot } from "@/types/market-context";
+import { MARKET_CONTEXT_GROUPS, MARKET_CONTEXT_UNIVERSE } from "@/lib/market-context/constants";
+import type { MarketContextAssetDefinition, MarketContextSnapshot } from "@/types/market-context";
+
+const assetDefinitionsById = new Map<string, MarketContextAssetDefinition>(
+  MARKET_CONTEXT_UNIVERSE.map((asset) => [asset.id, asset]),
+);
 
 export function MarketContextPanel() {
   const { locale, t } = useTranslation();
   const [snapshot, setSnapshot] = useState<MarketContextSnapshot>();
   const [isLoading, setIsLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<AppErrorCode>();
+  const [expandedAssetId, setExpandedAssetId] = useState<string>();
   const controllerRef = useRef<AbortController | undefined>(undefined);
   const requestIdRef = useRef(0);
 
@@ -92,7 +98,10 @@ export function MarketContextPanel() {
             if (!assets.length) return null;
             const headingId = `market-context-${group.id}-heading`;
             const columns = group.id === "market" ? "xl:grid-cols-4" : "xl:grid-cols-3";
-            return <section key={group.id} aria-labelledby={headingId}><h3 id={headingId} className="text-sm font-semibold uppercase tracking-[0.1em] text-slate-500">{t(group.labelKey)}</h3><div className={`mt-3 grid gap-3 md:grid-cols-2 ${columns}`}>{assets.map((quote) => <MarketContextCard key={quote.assetId} quote={quote} />)}</div></section>;
+            const expandedAsset = expandedAssetId && group.assetIds.some((assetId) => assetId === expandedAssetId)
+              ? assetDefinitionsById.get(expandedAssetId)
+              : undefined;
+            return <section key={group.id} aria-labelledby={headingId}><h3 id={headingId} className="text-sm font-semibold uppercase tracking-[0.1em] text-slate-500">{t(group.labelKey)}</h3><div className={`mt-3 grid gap-3 md:grid-cols-2 ${columns}`}>{assets.map((quote) => <MarketContextCard key={quote.assetId} quote={quote} isChartExpanded={expandedAssetId === quote.assetId} onToggleChart={() => setExpandedAssetId((current) => current === quote.assetId ? undefined : quote.assetId)} />)}</div>{expandedAsset ? <MarketContextChartPanel key={expandedAsset.id} asset={expandedAsset} /> : null}</section>;
           })}
           <p className="text-xs text-slate-400">{t("marketContext.asOf")}: <time dateTime={snapshot.asOf}>{dateFormatter.format(new Date(snapshot.asOf))}</time></p>
         </div>

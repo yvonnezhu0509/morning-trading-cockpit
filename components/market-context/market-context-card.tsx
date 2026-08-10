@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { ArrowDown, ArrowUp, CircleMinus, Clock3 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartLine, ChevronDown, ChevronUp, CircleMinus, Clock3 } from "lucide-react";
 import { useTranslation } from "@/hooks/use-translation";
 import {
   formatMarketContextChange,
@@ -10,7 +10,15 @@ import {
 } from "@/lib/market-context/format";
 import type { MarketContextQuote } from "@/types/market-context";
 
-export function MarketContextCard({ quote }: { quote: MarketContextQuote }) {
+export function MarketContextCard({
+  quote,
+  isChartExpanded,
+  onToggleChart,
+}: {
+  quote: MarketContextQuote;
+  isChartExpanded: boolean;
+  onToggleChart: () => void;
+}) {
   const { locale, t } = useTranslation();
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
@@ -25,6 +33,7 @@ export function MarketContextCard({ quote }: { quote: MarketContextQuote }) {
           <p className="flex items-center gap-2 text-sm font-medium text-slate-700"><CircleMinus className="size-4 text-slate-400" aria-hidden="true" />{t("marketContext.unavailable")}</p>
           <p className="mt-2 text-xs leading-5 text-slate-500">{t("marketContext.unavailableHelp")}</p>
         </div>
+        <ChartToggle quote={quote} expanded={isChartExpanded} onClick={onToggleChart} />
       </article>
     );
   }
@@ -47,7 +56,38 @@ export function MarketContextCard({ quote }: { quote: MarketContextQuote }) {
         <Value label={t("marketContext.low")} value={formatNullable(quote.low, quote, locale)} />
       </dl>
       {quote.fetchedAt ? <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-4 text-slate-400"><Clock3 className="mt-0.5 size-3 shrink-0" aria-hidden="true" /><span>{t("marketContext.lastFetched")}: <time dateTime={quote.fetchedAt}>{dateFormatter.format(new Date(quote.fetchedAt))}</time></span></p> : null}
+      <ChartToggle quote={quote} expanded={isChartExpanded} onClick={onToggleChart} />
     </article>
+  );
+}
+
+function ChartToggle({
+  quote,
+  expanded,
+  onClick,
+}: {
+  quote: MarketContextQuote;
+  expanded: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation();
+  const ToggleIcon = expanded ? ChevronUp : ChevronDown;
+  return (
+    <div className="mt-4 border-t border-slate-100 pt-3">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={`market-context-chart-${quote.assetId}`}
+        onClick={onClick}
+        className="inline-flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50"
+      >
+        <span className="inline-flex items-center gap-2">
+          <ChartLine className="size-4" aria-hidden="true" />
+          {t(expanded ? "marketContext.chart.hide" : "marketContext.chart.show")}
+        </span>
+        <ToggleIcon className="size-4" aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 

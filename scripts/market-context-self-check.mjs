@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { MARKET_CONTEXT_SUCCESS_TTL_MS, MarketContextSnapshotCache } from "../lib/market-context/cache.ts";
 import { MARKET_CONTEXT_GROUPS, MARKET_CONTEXT_UNIVERSE } from "../lib/market-context/constants.ts";
 import { formatMarketContextValue } from "../lib/market-context/format.ts";
 import { applyFmpIndexFallback, supportsFmpIndexFallback } from "../lib/market-context/provider-policy.ts";
+import {
+  createTradingViewMarketChartOptions,
+  DEFAULT_MARKET_CONTEXT_CHART_MODE,
+  TRADINGVIEW_ADVANCED_CHART_SCRIPT_URL,
+  tradingViewLocale,
+} from "../lib/market-context/tradingview.ts";
 import { normalizeMarketContextForPremarketAi } from "../lib/premarket-ai/market-context.ts";
 import {
   availableMarketContextQuote,
@@ -46,6 +52,49 @@ const groupSymbols = (groupId) => {
 assert.equal(MARKET_CONTEXT_GROUPS.length, 2);
 assert.deepEqual(groupSymbols("market"), ["SPX", "NDX", "VIX", "IWM"]);
 assert.deepEqual(groupSymbols("technology"), ["QQQ", "SMH", "IGV"]);
+
+const tradingViewSymbols = {
+  SPX: "SP:SPX",
+  NDX: "NASDAQ:NDX",
+  VIX: "CBOE:VIX",
+  IWM: "AMEX:IWM",
+  QQQ: "NASDAQ:QQQ",
+  SMH: "NASDAQ:SMH",
+  IGV: "CBOE:IGV",
+};
+for (const [displaySymbol, tradingViewSymbol] of Object.entries(tradingViewSymbols)) {
+  const asset = bySymbol.get(displaySymbol);
+  assert.equal(asset.tradingViewSymbol, tradingViewSymbol);
+  assert.match(asset.tradingViewUrl, /^https:\/\/www\.tradingview\.com\/symbols\/[A-Z]+-[A-Z]+\/$/);
+}
+assert.equal(bySymbol.get("VIX").tradingViewSymbol, "CBOE:VIX");
+assert.notEqual(bySymbol.get("VIX").tradingViewSymbol, "CBOE:VX1!");
+assert.doesNotMatch(bySymbol.get("VIX").tradingViewSymbol, /UVXY|VIXY|VX1!/);
+
+assert.equal(DEFAULT_MARKET_CONTEXT_CHART_MODE, "line");
+const lineChartOptions = createTradingViewMarketChartOptions({
+  symbol: "NASDAQ:QQQ",
+  mode: "line",
+  locale: "en-US",
+});
+const candleChartOptions = createTradingViewMarketChartOptions({
+  symbol: "NASDAQ:QQQ",
+  mode: "candles",
+  locale: "zh-CN",
+});
+assert.equal(lineChartOptions.style, "2");
+assert.equal(candleChartOptions.style, "1");
+assert.equal(lineChartOptions.interval, "5");
+assert.equal(candleChartOptions.interval, "5");
+assert.equal(lineChartOptions.autosize, true);
+assert.equal(lineChartOptions.timezone, "America/New_York");
+assert.equal(lineChartOptions.allow_symbol_change, false);
+assert.equal(tradingViewLocale("en-US"), "en");
+assert.equal(tradingViewLocale("zh-CN"), "zh");
+assert.equal(
+  TRADINGVIEW_ADVANCED_CHART_SCRIPT_URL,
+  "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js",
+);
 
 assert.equal(parseFinnhubQuote(null), null);
 assert.equal(parseFinnhubQuote({ c: 0, d: 0, dp: 0, h: 0, l: 0, o: 0, pc: 0 }), null, "all-zero quote must be unavailable");
@@ -103,6 +152,8 @@ assert.doesNotMatch(JSON.stringify(premiumResult), /premium|subscription/i, "FMP
 
 const fetchedAt = "2026-08-10T12:00:00.000Z";
 const available = availableMarketContextQuote(bySymbol.get("IWM"), parsed, fetchedAt);
+assert.equal(Object.hasOwn(available, "tradingViewSymbol"), false, "chart symbols must not alter the quote contract");
+assert.equal(Object.hasOwn(available, "tradingViewUrl"), false, "chart URLs must not alter the quote contract");
 const unavailable = unavailableMarketContextQuote(bySymbol.get("VIX"), "unavailable");
 const providerError = unavailableMarketContextQuote(bySymbol.get("NDX"), "provider_error");
 const partialSnapshot = createMarketContextSnapshot([available, unavailable, providerError], fetchedAt);
@@ -255,9 +306,41 @@ assert.match(premarketAiPromptSource, /QQQ is a tradable ETF tracking the Nasdaq
 const marketPanelSource = readFileSync(new URL("../components/market-context/market-context-panel.tsx", import.meta.url), "utf8");
 assert.match(marketPanelSource, /MARKET_CONTEXT_GROUPS/);
 assert.doesNotMatch(marketPanelSource, /growthTech|group\.risk|group\.breadth/);
+assert.match(marketPanelSource, /expandedAssetId/);
+assert.match(marketPanelSource, /expandedAsset \? <MarketContextChartPanel/);
+const marketCardSource = readFileSync(new URL("../components/market-context/market-context-card.tsx", import.meta.url), "utf8");
+assert.match(marketCardSource, /aria-expanded=\{expanded\}/);
+assert.match(marketCardSource, /marketContext\.chart\.show[\s\S]*marketContext\.chart\.hide|marketContext\.chart\.hide[\s\S]*marketContext\.chart\.show/);
+const chartPanelSource = readFileSync(new URL("../components/market-context/market-context-chart-panel.tsx", import.meta.url), "utf8");
+assert.match(chartPanelSource, /DEFAULT_MARKET_CONTEXT_CHART_MODE/);
+assert.match(chartPanelSource, /setMode\("line"\)/);
+assert.match(chartPanelSource, /setMode\("candles"\)/);
+assert.match(chartPanelSource, /target="_blank"/);
+assert.match(chartPanelSource, /rel="noopener noreferrer nofollow"/);
+assert.match(chartPanelSource, /tradingview-widget-copyright/);
+const chartWidgetSource = readFileSync(new URL("../components/market-context/tradingview-market-chart.tsx", import.meta.url), "utf8");
+assert.match(chartWidgetSource, /"use client"/);
+assert.match(chartWidgetSource, /document\.createElement\("script"\)/);
+assert.match(chartWidgetSource, /MutationObserver/);
+assert.match(chartWidgetSource, /container\.replaceChildren\(widget, script\)/);
+assert.match(chartWidgetSource, /container\.replaceChildren\(\)/);
+assert.match(chartWidgetSource, /\[locale, mode, symbol\]/);
+assert.equal(
+  existsSync(new URL("../app/api/market-context/candles/route.ts", import.meta.url)),
+  false,
+  "Market Context must not add a candle API",
+);
+assert.doesNotMatch(serviceSource, /candles|ohlc|resolution|TradingView/i, "quote providers must remain independent from the chart layer");
+assert.doesNotMatch(premarketAiMarketContextSource, /tradingView|TradingView/i, "TradingView data must not enter Premarket AI context");
+assert.equal(ndxFinnhubUnavailable.status, "unavailable");
+assert.equal(bySymbol.get("NDX").tradingViewSymbol, "NASDAQ:NDX", "an unavailable NDX quote must retain an independent chart mapping");
 const enDictionarySource = readFileSync(new URL("../i18n/dictionaries/en-US.ts", import.meta.url), "utf8");
 const zhDictionarySource = readFileSync(new URL("../i18n/dictionaries/zh-CN.ts", import.meta.url), "utf8");
 assert.match(enDictionarySource, /"marketContext\.group\.technology": "Technology"/);
 assert.match(zhDictionarySource, /"marketContext\.group\.technology": "科技"/);
+for (const key of ["show", "hide", "line", "candles", "openTradingView", "attribution", "unavailable"]) {
+  assert.match(enDictionarySource, new RegExp(`"marketContext\\.chart\\.${key}"`));
+  assert.match(zhDictionarySource, new RegExp(`"marketContext\\.chart\\.${key}"`));
+}
 
 console.log("Market Context pure-function self-check passed.");

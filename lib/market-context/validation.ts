@@ -100,12 +100,23 @@ function emptyValues() {
 function quoteDefinition(
   asset: MarketContextAssetDefinition,
   provider: MarketContextProvider,
-): Omit<MarketContextAssetDefinition, "id" | "provider"> & {
+): Omit<
+  MarketContextAssetDefinition,
+  "id" | "provider" | "tradingViewSymbol" | "tradingViewUrl"
+> & {
   assetId: string;
   provider: MarketContextProvider;
 } {
-  const { id, ...definition } = asset;
-  return { assetId: id, ...definition, provider };
+  return {
+    assetId: asset.id,
+    provider,
+    displaySymbol: asset.displaySymbol,
+    displayName: asset.displayName,
+    assetType: asset.assetType,
+    role: asset.role,
+    providerSymbol: asset.providerSymbol,
+    quoteCapability: asset.quoteCapability,
+  };
 }
 
 export function unavailableMarketContextQuote(
