@@ -5,15 +5,16 @@ export const TRADINGVIEW_ADVANCED_CHART_SCRIPT_URL =
 export const TRADINGVIEW_WIDGET_LOAD_TIMEOUT_MS = 20_000;
 export const DEFAULT_MARKET_CONTEXT_CHART_MODE = "line" as const;
 
-export type MarketContextChartMode = "line" | "candles";
+export type TradingViewChartMode = "line" | "candles";
+export type MarketContextChartMode = TradingViewChartMode;
 
 export function tradingViewLocale(locale: Locale): "en" | "zh" {
   return locale === "zh-CN" ? "zh" : "en";
 }
 
-export function createTradingViewMarketChartOptions(input: {
+export function createTradingViewChartOptions(input: {
   symbol: string;
-  mode: MarketContextChartMode;
+  mode: TradingViewChartMode;
   locale: Locale;
 }) {
   return {
@@ -39,3 +40,5 @@ export function createTradingViewMarketChartOptions(input: {
     support_host: "https://www.tradingview.com",
   } as const;
 }
+
+export const createTradingViewMarketChartOptions = createTradingViewChartOptions;
