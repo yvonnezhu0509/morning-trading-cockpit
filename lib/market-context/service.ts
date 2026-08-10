@@ -2,11 +2,13 @@ import "server-only";
 
 import { MarketContextSnapshotCache } from "@/lib/market-context/cache";
 import { MARKET_CONTEXT_CONCURRENCY, MARKET_CONTEXT_UNIVERSE } from "@/lib/market-context/constants";
+import { MarketContextProviderError } from "@/lib/market-context/errors";
+import { fetchFmpMarketContextQuote, isFmpConfigured } from "@/lib/market-context/fmp";
 import {
-  assertMarketContextConfigured,
   fetchFinnhubMarketContextQuote,
-  MarketContextProviderError,
+  isFinnhubConfigured,
 } from "@/lib/market-context/finnhub";
+import { applyFmpIndexFallback } from "@/lib/market-context/provider-policy";
 import {
   createMarketContextSnapshot,
   isWholeMarketContextProviderFailure,
@@ -34,13 +36,44 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function safelyFetchQuote(asset: MarketContextAssetDefinition): Promise<MarketContextQuote> {
+async function safelyFetchFinnhubQuote(
+  asset: MarketContextAssetDefinition,
+  configured: boolean,
+): Promise<MarketContextQuote> {
+  if (!configured) return unavailableMarketContextQuote(asset, "provider_error", "finnhub");
   try {
     return await fetchFinnhubMarketContextQuote(asset);
-  } catch (error) {
-    if (error instanceof MarketContextProviderError && error.code === "MARKET_CONTEXT_NOT_CONFIGURED") throw error;
-    return unavailableMarketContextQuote(asset, "provider_error");
+  } catch {
+    return unavailableMarketContextQuote(asset, "provider_error", "finnhub");
   }
+}
+
+async function safelyFetchFmpQuote(asset: MarketContextAssetDefinition): Promise<MarketContextQuote> {
+  try {
+    return await fetchFmpMarketContextQuote(asset);
+  } catch {
+    return unavailableMarketContextQuote(asset, "provider_error", "fmp");
+  }
+}
+
+async function fetchQuoteWithProviderFallback(
+  asset: MarketContextAssetDefinition,
+  providers: { finnhub: boolean; fmp: boolean },
+): Promise<MarketContextQuote> {
+  const finnhubQuote = await safelyFetchFinnhubQuote(asset, providers.finnhub);
+  return applyFmpIndexFallback({
+    asset,
+    finnhubQuote,
+    fetchFmp: providers.fmp ? safelyFetchFmpQuote : undefined,
+  });
+}
+
+function configuredProviders(): { finnhub: boolean; fmp: boolean } {
+  const providers = { finnhub: isFinnhubConfigured(), fmp: isFmpConfigured() };
+  if (!providers.finnhub && !providers.fmp) {
+    throw new MarketContextProviderError("MARKET_CONTEXT_NOT_CONFIGURED");
+  }
+  return providers;
 }
 
 export async function getMarketContextSnapshot(refresh = false): Promise<MarketContextSnapshot> {
@@ -48,11 +81,11 @@ export async function getMarketContextSnapshot(refresh = false): Promise<MarketC
   const cached = snapshotCache.get(now, refresh);
   if (cached) return cached;
 
-  assertMarketContextConfigured();
+  const providers = configuredProviders();
   const assets = await mapWithConcurrency(
     MARKET_CONTEXT_UNIVERSE,
     MARKET_CONTEXT_CONCURRENCY,
-    safelyFetchQuote,
+    (asset) => fetchQuoteWithProviderFallback(asset, providers),
   );
   if (isWholeMarketContextProviderFailure(assets)) {
     throw new MarketContextProviderError("MARKET_CONTEXT_PROVIDER_FAILED");

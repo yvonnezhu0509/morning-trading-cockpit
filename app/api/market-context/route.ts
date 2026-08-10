@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MarketContextProviderError } from "@/lib/market-context/finnhub";
+import { MarketContextProviderError } from "@/lib/market-context/errors";
 import { getMarketContextSnapshot } from "@/lib/market-context/service";
 import { createClient } from "@/lib/supabase/server";
 import type { AppErrorCode } from "@/lib/app-errors";

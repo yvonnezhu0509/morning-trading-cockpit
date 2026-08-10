@@ -1,22 +1,15 @@
 import "server-only";
 
 import { MARKET_CONTEXT_REQUEST_TIMEOUT_MS } from "@/lib/market-context/constants";
+import { MarketContextProviderError } from "@/lib/market-context/errors";
 import {
   availableMarketContextQuote,
   parseFinnhubQuote,
   unavailableMarketContextQuote,
 } from "@/lib/market-context/validation";
-import type { AppErrorCode } from "@/lib/app-errors";
 import type { MarketContextAssetDefinition, MarketContextQuote } from "@/types/market-context";
 
 const FINNHUB_QUOTE_URL = "https://finnhub.io/api/v1/quote";
-
-export class MarketContextProviderError extends Error {
-  constructor(readonly code: AppErrorCode) {
-    super(code);
-    this.name = "MarketContextProviderError";
-  }
-}
 
 function getFinnhubApiKey(): string {
   const apiKey = process.env.FINNHUB_API_KEY?.trim();
@@ -24,8 +17,8 @@ function getFinnhubApiKey(): string {
   return apiKey;
 }
 
-export function assertMarketContextConfigured(): void {
-  getFinnhubApiKey();
+export function isFinnhubConfigured(): boolean {
+  return Boolean(process.env.FINNHUB_API_KEY?.trim());
 }
 
 export async function fetchFinnhubMarketContextQuote(

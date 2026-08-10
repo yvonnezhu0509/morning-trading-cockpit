@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs";
 import { MARKET_CONTEXT_SUCCESS_TTL_MS, MarketContextSnapshotCache } from "../lib/market-context/cache.ts";
 import { MARKET_CONTEXT_UNIVERSE } from "../lib/market-context/constants.ts";
 import { formatMarketContextValue } from "../lib/market-context/format.ts";
+import { applyFmpIndexFallback, supportsFmpIndexFallback } from "../lib/market-context/provider-policy.ts";
 import {
   availableMarketContextQuote,
   createMarketContextSnapshot,
   isWholeMarketContextProviderFailure,
+  parseFmpQuote,
   parseFinnhubQuote,
   unavailableMarketContextQuote,
 } from "../lib/market-context/validation.ts";
@@ -34,6 +36,52 @@ assert.equal(parseFinnhubQuote({ c: 100, d: "1", dp: 1, h: 101, l: 99, o: 100, p
 const parsed = parseFinnhubQuote({ c: 100, d: 1, dp: 1.01, h: 102, l: 98, o: 99, pc: 99 });
 assert.ok(parsed);
 
+const fmpTimestamp = 1_704_067_200;
+const fmpSpX = parseFmpQuote([{
+  symbol: "^GSPC",
+  name: "S&P 500",
+  price: 5350.12,
+  changePercentage: 3.89262,
+  change: 200.42,
+  dayLow: 5180.1,
+  dayHigh: 5360.2,
+  open: 5200.5,
+  previousClose: 5149.7,
+  timestamp: fmpTimestamp,
+}], "2026-08-10T12:00:00.000Z", "^GSPC");
+assert.equal(fmpSpX.ok, true, "a valid FMP SPX response must parse");
+assert.equal(fmpSpX.value.quote.c, 5350.12);
+assert.equal(fmpSpX.value.quote.d, 200.42);
+assert.equal(fmpSpX.value.quote.dp, 3.89262, "FMP changePercentage must not be multiplied by 100");
+assert.equal(fmpSpX.value.quote.h, 5360.2);
+assert.equal(fmpSpX.value.quote.l, 5180.1);
+assert.equal(fmpSpX.value.quote.o, 5200.5);
+assert.equal(fmpSpX.value.quote.pc, 5149.7);
+assert.equal(fmpSpX.value.fetchedAt, "2024-01-01T00:00:00.000Z", "FMP Unix seconds must become an ISO timestamp");
+
+const fmpVix = parseFmpQuote([{
+  symbol: "^VIX",
+  name: "CBOE Volatility Index",
+  price: 21.4,
+  changePercentage: -2.282,
+  change: -0.5,
+  dayLow: 20.9,
+  dayHigh: 22.1,
+  open: 21.8,
+  previousClose: 21.9,
+  timestamp: fmpTimestamp,
+}], "2026-08-10T12:00:00.000Z", "^VIX");
+assert.equal(fmpVix.ok, true, "a valid FMP VIX response must parse");
+assert.equal(fmpVix.value.quote.c, 21.4);
+assert.equal(fmpVix.value.quote.dp, -2.282);
+assert.deepEqual(parseFmpQuote([], "2026-08-10T12:00:00.000Z"), { ok: false, status: "unavailable" });
+const premiumResult = parseFmpQuote(
+  { "Error Message": "Premium subscription is required for this endpoint." },
+  "2026-08-10T12:00:00.000Z",
+);
+assert.deepEqual(premiumResult, { ok: false, status: "provider_error" });
+assert.doesNotMatch(JSON.stringify(premiumResult), /premium|subscription/i, "FMP provider text must not escape validation");
+
 const fetchedAt = "2026-08-10T12:00:00.000Z";
 const available = availableMarketContextQuote(bySymbol.get("SPY"), parsed, fetchedAt);
 const unavailable = unavailableMarketContextQuote(bySymbol.get("VIX"), "unavailable");
@@ -42,6 +90,76 @@ const partialSnapshot = createMarketContextSnapshot([available, unavailable, pro
 assert.equal(partialSnapshot.assets.length, 3, "partial unavailable assets must not prevent snapshot creation");
 assert.equal(isWholeMarketContextProviderFailure(partialSnapshot.assets), false);
 assert.equal(isWholeMarketContextProviderFailure([providerError]), true);
+
+const fmpSpXQuote = availableMarketContextQuote(
+  bySymbol.get("SPX"),
+  fmpSpX.value.quote,
+  fmpSpX.value.fetchedAt,
+  "fmp",
+);
+const fmpVixQuote = availableMarketContextQuote(
+  bySymbol.get("VIX"),
+  fmpVix.value.quote,
+  fmpVix.value.fetchedAt,
+  "fmp",
+);
+assert.equal(fmpSpXQuote.provider, "fmp");
+assert.equal(fmpVixQuote.provider, "fmp");
+
+let fmpCalls = [];
+const spxFallback = await applyFmpIndexFallback({
+  asset: bySymbol.get("SPX"),
+  finnhubQuote: unavailableMarketContextQuote(bySymbol.get("SPX"), "unavailable"),
+  fetchFmp: async (asset) => {
+    fmpCalls.push(asset.displaySymbol);
+    return fmpSpXQuote;
+  },
+});
+assert.equal(spxFallback, fmpSpXQuote, "SPX must fall back to FMP after Finnhub is unavailable");
+const vixFallback = await applyFmpIndexFallback({
+  asset: bySymbol.get("VIX"),
+  finnhubQuote: unavailableMarketContextQuote(bySymbol.get("VIX"), "provider_error"),
+  fetchFmp: async (asset) => {
+    fmpCalls.push(asset.displaySymbol);
+    return fmpVixQuote;
+  },
+});
+assert.equal(vixFallback, fmpVixQuote, "VIX must fall back to FMP after a Finnhub provider error");
+assert.deepEqual(fmpCalls, ["SPX", "VIX"]);
+
+fmpCalls = [];
+const ndxFinnhubUnavailable = unavailableMarketContextQuote(bySymbol.get("NDX"), "unavailable");
+const ndxResult = await applyFmpIndexFallback({
+  asset: bySymbol.get("NDX"),
+  finnhubQuote: ndxFinnhubUnavailable,
+  fetchFmp: async (asset) => {
+    fmpCalls.push(asset.displaySymbol);
+    return fmpSpXQuote;
+  },
+});
+assert.equal(ndxResult, ndxFinnhubUnavailable, "NDX must remain unavailable without an FMP request");
+assert.deepEqual(fmpCalls, []);
+assert.equal(supportsFmpIndexFallback(bySymbol.get("NDX")), false);
+
+for (const symbol of ["SPY", "QQQ"]) {
+  const finnhubQuote = availableMarketContextQuote(bySymbol.get(symbol), parsed, fetchedAt);
+  const result = await applyFmpIndexFallback({
+    asset: bySymbol.get(symbol),
+    finnhubQuote,
+    fetchFmp: async (asset) => {
+      fmpCalls.push(asset.displaySymbol);
+      return fmpSpXQuote;
+    },
+  });
+  assert.equal(result, finnhubQuote, `${symbol} must remain on Finnhub`);
+  assert.equal(result.provider, "finnhub");
+}
+assert.deepEqual(fmpCalls, []);
+const spyWithoutFmpKey = await applyFmpIndexFallback({
+  asset: bySymbol.get("SPY"),
+  finnhubQuote: available,
+});
+assert.equal(spyWithoutFmpKey, available, "a missing FMP key must not affect Finnhub ETF quotes");
 
 assert.equal(MARKET_CONTEXT_SUCCESS_TTL_MS, 60_000);
 const cache = new MarketContextSnapshotCache();
@@ -65,21 +183,36 @@ assert.match(finnhubSource, /import "server-only"/);
 assert.match(finnhubSource, /process\.env\.FINNHUB_API_KEY/);
 assert.doesNotMatch(finnhubSource, /NEXT_PUBLIC_/);
 assert.match(finnhubSource, /X-Finnhub-Token/);
+const fmpSource = readFileSync(new URL("../lib/market-context/fmp.ts", import.meta.url), "utf8");
+assert.match(fmpSource, /import "server-only"/);
+assert.match(fmpSource, /process\.env\.FMP_API_KEY/);
+assert.doesNotMatch(fmpSource, /NEXT_PUBLIC_|MARKETDATA_API_TOKEN/);
+assert.match(fmpSource, /financialmodelingprep\.com\/stable\/quote/);
+assert.match(fmpSource, /searchParams\.set\("symbol", asset\.providerSymbol\)/);
+assert.match(fmpSource, /headers:\s*\{ apikey: apiKey/);
+assert.doesNotMatch(fmpSource, /searchParams\.set\(["']apikey/);
 const serviceSource = readFileSync(new URL("../lib/market-context/service.ts", import.meta.url), "utf8");
 assert.doesNotMatch(serviceSource, /watchlist_items|premarket_plans|premarket_plan_items|\.from\(["']|\.insert\(|\.update\(/i, "Market Context must not write Watchlist or Premarket Plan data");
 assert.doesNotMatch(serviceSource, /premarket-ai|input-hash|prompt/i, "Market Context must not enter Premarket AI context in this phase");
+assert.match(serviceSource, /applyFmpIndexFallback/);
+assert.match(serviceSource, /!providers\.finnhub && !providers\.fmp/);
+assert.doesNotMatch(serviceSource, /api\/market-context|MARKETDATA_API_TOKEN/);
+const policySource = readFileSync(new URL("../lib/market-context/provider-policy.ts", import.meta.url), "utf8");
+assert.match(policySource, /\["spx", "vix"\]/);
+assert.doesNotMatch(policySource, /ndx|qqq/i, "FMP policy must not request NDX or proxy it with QQQ");
 const routeSource = readFileSync(new URL("../app/api/market-context/route.ts", import.meta.url), "utf8");
 assert.match(routeSource, /supabase\.auth\.getUser\(\)/);
 assert.doesNotMatch(routeSource, /error\.message|error\.stack|String\(error\)/, "API must not expose raw provider errors");
 assert.match(routeSource, /searchParams\.get\("refresh"\) === "true"/);
 const clientSource = readFileSync(new URL("../lib/market-context/client.ts", import.meta.url), "utf8");
 assert.match(clientSource, /method:\s*"GET"/);
+assert.match(clientSource, /\["finnhub", "fmp"\]/, "the standard client contract must accept both quote providers");
 assert.doesNotMatch(clientSource, /watchlist|premarket|method:\s*"POST"|\.insert\(|\.update\(/i);
 const todaySource = readFileSync(new URL("../components/today/today-page.tsx", import.meta.url), "utf8");
 assert.ok(todaySource.indexOf("<MarketContextPanel") < todaySource.indexOf("<NewsScanPanel"), "Today must show Market Context before news modules");
 const premarketPageSource = readFileSync(new URL("../components/premarket/premarket-plan-page.tsx", import.meta.url), "utf8");
 assert.ok(premarketPageSource.indexOf("<MarketContextPanel") < premarketPageSource.indexOf("<PremarketPlanOverview\n"), "Premarket Plan must show Market Context before the editable overview");
-const premarketAiContextSource = readFileSync(new URL("../lib/premarket-ai/context.ts", import.meta.url), "utf8");
-assert.doesNotMatch(premarketAiContextSource, /market-context|MarketContext/, "Market Context must not enter the Premarket AI context in this phase");
+const premarketAiMarketContextSource = readFileSync(new URL("../lib/premarket-ai/market-context.ts", import.meta.url), "utf8");
+assert.doesNotMatch(premarketAiMarketContextSource, /quote\.provider/, "provider selection must not change AI asset semantics");
 
 console.log("Market Context pure-function self-check passed.");

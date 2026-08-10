@@ -1,6 +1,18 @@
-import type { MarketContextAssetDefinition, MarketContextQuote, MarketContextSnapshot } from "@/types/market-context";
+import type {
+  MarketContextAssetDefinition,
+  MarketContextProvider,
+  MarketContextQuote,
+  MarketContextSnapshot,
+} from "@/types/market-context";
 
 type FinnhubQuotePayload = { c: number; d: number; dp: number; h: number; l: number; o: number; pc: number };
+export type ParsedFmpQuote = {
+  quote: FinnhubQuotePayload;
+  fetchedAt: string;
+};
+export type FmpQuoteParseResult =
+  | { ok: true; value: ParsedFmpQuote }
+  | { ok: false; status: "unavailable" | "provider_error" };
 
 function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -18,6 +30,61 @@ export function parseFinnhubQuote(value: unknown): FinnhubQuotePayload | null {
   return quote;
 }
 
+function validIsoTimestamp(value: string): boolean {
+  return !Number.isNaN(Date.parse(value));
+}
+
+function hasProviderErrorText(value: unknown): boolean {
+  const strings = typeof value === "string"
+    ? [value]
+    : value && typeof value === "object" && !Array.isArray(value)
+      ? Object.values(value as Record<string, unknown>).filter((item): item is string => typeof item === "string")
+      : [];
+  return strings.some((item) => /premium|subscription|upgrade|error|invalid api key/i.test(item));
+}
+
+export function parseFmpQuote(
+  value: unknown,
+  fallbackFetchedAt: string,
+  expectedSymbol?: string,
+): FmpQuoteParseResult {
+  if (hasProviderErrorText(value)) return { ok: false, status: "provider_error" };
+  if (!Array.isArray(value)) return { ok: false, status: "provider_error" };
+  if (value.length === 0) return { ok: false, status: "unavailable" };
+  const first = value[0];
+  if (!first || typeof first !== "object" || Array.isArray(first)) {
+    return { ok: false, status: "provider_error" };
+  }
+  const record = first as Record<string, unknown>;
+  if (
+    typeof record.symbol !== "string" || !record.symbol.trim() ||
+    (expectedSymbol && record.symbol.trim().toUpperCase() !== expectedSymbol.trim().toUpperCase())
+  ) return { ok: false, status: "provider_error" };
+
+  const quote = parseFinnhubQuote({
+    c: record.price,
+    d: record.change,
+    dp: record.changePercentage,
+    h: record.dayHigh,
+    l: record.dayLow,
+    o: record.open,
+    pc: record.previousClose,
+  });
+  if (!quote) return { ok: false, status: "unavailable" };
+
+  let fetchedAt = fallbackFetchedAt;
+  if (record.timestamp !== undefined && record.timestamp !== null) {
+    if (!finiteNumber(record.timestamp) || record.timestamp <= 0) {
+      return { ok: false, status: "provider_error" };
+    }
+    const timestamp = new Date(record.timestamp * 1000);
+    if (Number.isNaN(timestamp.getTime())) return { ok: false, status: "provider_error" };
+    fetchedAt = timestamp.toISOString();
+  }
+  if (!validIsoTimestamp(fetchedAt)) return { ok: false, status: "provider_error" };
+  return { ok: true, value: { quote, fetchedAt } };
+}
+
 function emptyValues() {
   return {
     current: null,
@@ -30,25 +97,33 @@ function emptyValues() {
   } as const;
 }
 
-function quoteDefinition(asset: MarketContextAssetDefinition): Omit<MarketContextAssetDefinition, "id"> & { assetId: string } {
+function quoteDefinition(
+  asset: MarketContextAssetDefinition,
+  provider: MarketContextProvider,
+): Omit<MarketContextAssetDefinition, "id" | "provider"> & {
+  assetId: string;
+  provider: MarketContextProvider;
+} {
   const { id, ...definition } = asset;
-  return { assetId: id, ...definition };
+  return { assetId: id, ...definition, provider };
 }
 
 export function unavailableMarketContextQuote(
   asset: MarketContextAssetDefinition,
   status: "unavailable" | "provider_error",
+  provider: MarketContextProvider = asset.provider,
 ): MarketContextQuote {
-  return { ...quoteDefinition(asset), status, ...emptyValues(), fetchedAt: null };
+  return { ...quoteDefinition(asset, provider), status, ...emptyValues(), fetchedAt: null };
 }
 
 export function availableMarketContextQuote(
   asset: MarketContextAssetDefinition,
   quote: FinnhubQuotePayload,
   fetchedAt: string,
+  provider: MarketContextProvider = asset.provider,
 ): MarketContextQuote {
   return {
-    ...quoteDefinition(asset),
+    ...quoteDefinition(asset, provider),
     status: "available",
     current: quote.c,
     change: quote.d,

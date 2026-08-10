@@ -12,6 +12,7 @@ export type MarketContextAssetType = (typeof MARKET_CONTEXT_ASSET_TYPES)[number]
 export type MarketContextRole = (typeof MARKET_CONTEXT_ROLES)[number];
 export type MarketContextQuoteStatus = (typeof MARKET_CONTEXT_QUOTE_STATUSES)[number];
 export type MarketContextQuoteCapability = "supported" | "experimental";
+export type MarketContextProvider = "finnhub" | "fmp";
 
 export type MarketContextAssetDefinition = {
   id: string;
@@ -24,8 +25,9 @@ export type MarketContextAssetDefinition = {
   quoteCapability: MarketContextQuoteCapability;
 };
 
-export type MarketContextQuote = Omit<MarketContextAssetDefinition, "id"> & {
+export type MarketContextQuote = Omit<MarketContextAssetDefinition, "id" | "provider"> & {
   assetId: string;
+  provider: MarketContextProvider;
   status: MarketContextQuoteStatus;
   current: number | null;
   change: number | null;

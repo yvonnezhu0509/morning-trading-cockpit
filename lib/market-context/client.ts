@@ -1,6 +1,7 @@
 import { isAppErrorCode, type AppErrorCode } from "@/lib/app-errors";
 import type {
   MarketContextAssetType,
+  MarketContextProvider,
   MarketContextQuote,
   MarketContextQuoteCapability,
   MarketContextQuoteStatus,
@@ -12,6 +13,7 @@ const assetTypes = new Set<MarketContextAssetType>(["index", "etf"]);
 const roles = new Set<MarketContextRole>(["broad_market", "growth_tech", "volatility", "small_caps", "semiconductors"]);
 const statuses = new Set<MarketContextQuoteStatus>(["available", "unavailable", "provider_error"]);
 const capabilities = new Set<MarketContextQuoteCapability>(["supported", "experimental"]);
+const providers = new Set<MarketContextProvider>(["finnhub", "fmp"]);
 const errorCodes = new Set<AppErrorCode>([
   "UNAUTHORIZED",
   "MARKET_CONTEXT_NOT_CONFIGURED",
@@ -46,7 +48,7 @@ function mapQuote(value: unknown): MarketContextQuote | null {
     typeof value.displaySymbol !== "string" || !value.displaySymbol ||
     typeof value.displayName !== "string" || !value.displayName ||
     typeof value.providerSymbol !== "string" || !value.providerSymbol ||
-    value.provider !== "finnhub" ||
+    typeof value.provider !== "string" || !providers.has(value.provider as MarketContextProvider) ||
     typeof value.assetType !== "string" || !assetTypes.has(value.assetType as MarketContextAssetType) ||
     typeof value.role !== "string" || !roles.has(value.role as MarketContextRole) ||
     typeof value.status !== "string" || !statuses.has(value.status as MarketContextQuoteStatus) ||
