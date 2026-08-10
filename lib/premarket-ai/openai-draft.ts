@@ -9,6 +9,7 @@ import {
 } from "openai";
 import { createOpenAIClient } from "@/lib/openai/openai-client";
 import { PREMARKET_AI_MAX_OUTPUT_TOKENS } from "@/lib/premarket-ai/constants";
+import { getPremarketAiTickerEvidence } from "@/lib/premarket-ai/context";
 import { hasForbiddenPremarketTradingDirective } from "@/lib/premarket-ai/directive-guard";
 import { PremarketAiError } from "@/lib/premarket-ai/errors";
 import { groundPremarketAiDraft, isPremarketAiDraftGrounded } from "@/lib/premarket-ai/grounding";
@@ -103,10 +104,11 @@ function hasSemanticViolation(
   draft: PremarketAiDraft,
   context: PremarketAiContext,
 ): boolean {
+  const evidenceTickers = getPremarketAiTickerEvidence(context);
   return (
     !validatePremarketAiLanguage(draft, context.locale) ||
     hasForbiddenPremarketTradingDirective(draft) ||
-    !isPremarketAiDraftGrounded(draft, context.watchlist.map((item) => item.ticker))
+    !isPremarketAiDraftGrounded(draft, context.watchlist.map((item) => item.ticker), evidenceTickers)
   );
 }
 
@@ -119,13 +121,14 @@ export async function generatePremarketAiDraft(input: {
   }
   const client = createOpenAIClient();
   const activeTickers = input.context.watchlist.map((item) => item.ticker);
+  const evidenceTickers = getPremarketAiTickerEvidence(input.context);
   const first = await requestStructuredDraft({
     client,
     model: input.model,
     instructions: buildPremarketAiInstructions(input.context.locale),
     promptInput: buildPremarketAiInput(input.context),
   });
-  const firstGrounded = groundPremarketAiDraft(first.draft, activeTickers);
+  const firstGrounded = groundPremarketAiDraft(first.draft, activeTickers, evidenceTickers);
   const totalUsage: TokenUsage = {
     inputTokens: first.inputTokens,
     outputTokens: first.outputTokens,
@@ -147,7 +150,7 @@ export async function generatePremarketAiDraft(input: {
   }
   totalUsage.inputTokens += repaired.inputTokens;
   totalUsage.outputTokens += repaired.outputTokens;
-  const repairedGrounded = groundPremarketAiDraft(repaired.draft, activeTickers);
+  const repairedGrounded = groundPremarketAiDraft(repaired.draft, activeTickers, evidenceTickers);
   if (hasSemanticViolation(repairedGrounded, input.context)) {
     throw new PremarketAiError("PREMARKET_AI_INVALID_OUTPUT", totalUsage.inputTokens, totalUsage.outputTokens);
   }

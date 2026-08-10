@@ -42,6 +42,8 @@ export async function createPremarketAiDraft(
       newsItemsUsed: context.newsAnalyses.length,
       researchItemsUsed: context.researchItems.length,
       watchlistItemsConsidered: context.watchlist.length,
+      marketContextAssetsAvailable: context.marketContext.availableAssets.length,
+      marketContextAssetsUnavailable: context.marketContext.unavailableAssets.length,
     },
   };
 }

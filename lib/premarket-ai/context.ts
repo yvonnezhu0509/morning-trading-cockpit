@@ -1,5 +1,6 @@
 import type {
   PremarketAiContext,
+  PremarketAiExistingPlanItem,
   PremarketAiNewsContextItem,
   PremarketAiResearchContextItem,
 } from "@/types/premarket-ai";
@@ -75,6 +76,16 @@ function hasText(value: string): boolean {
   return Boolean(value.trim());
 }
 
+function hasMeaningfulExistingPlanItem(item: PremarketAiExistingPlanItem): boolean {
+  return (
+    item.classification !== "watch" ||
+    item.direction !== "unclear" ||
+    item.importanceScore > 0 ||
+    [item.catalystSummary, item.whatChanged, item.bullCase, item.bearCase].some(hasText) ||
+    [...item.triggerConditions, ...item.invalidationConditions, ...item.doNotTradeConditions].some(hasText)
+  );
+}
+
 export function hasMeaningfulExistingPlan(context: PremarketAiContext): boolean {
   const plan = context.existingPlan;
   if (!plan) return false;
@@ -84,14 +95,24 @@ export function hasMeaningfulExistingPlan(context: PremarketAiContext): boolean 
     plan.focusThemes.some(hasText) ||
     plan.keyRisks.some(hasText)
   ) return true;
-  return plan.items.some(
-    (item) =>
-      item.classification !== "watch" ||
-      item.direction !== "unclear" ||
-      item.importanceScore > 0 ||
-      [item.catalystSummary, item.whatChanged, item.bullCase, item.bearCase].some(hasText) ||
-      [...item.triggerConditions, ...item.invalidationConditions, ...item.doNotTradeConditions].some(hasText),
-  );
+  return plan.items.some(hasMeaningfulExistingPlanItem);
+}
+
+export function getPremarketAiTickerEvidence(context: PremarketAiContext): string[] {
+  const active = normalizedTickerSet(context.watchlist.map((item) => item.ticker));
+  const evidence = new Set<string>();
+  const add = (values: readonly string[]) => {
+    for (const ticker of values) {
+      const normalized = ticker.trim().toUpperCase();
+      if (active.has(normalized)) evidence.add(normalized);
+    }
+  };
+  for (const item of context.newsAnalyses) add(item.affectedTickers);
+  for (const item of context.researchItems) add(item.tickers);
+  for (const item of context.existingPlan?.items ?? []) {
+    if (hasMeaningfulExistingPlanItem(item)) add([item.ticker]);
+  }
+  return [...evidence].sort((left, right) => left.localeCompare(right, "en-US"));
 }
 
 export function hasSufficientPremarketAiContext(context: PremarketAiContext): boolean {

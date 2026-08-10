@@ -2,6 +2,7 @@ import type { AiNewsExpectedVolatility, AiNewsNovelty } from "@/types/ai-news-an
 import type { PremarketClassification, PremarketDirection, PremarketPlanStatus } from "@/types/premarket-plan";
 import type { ResearchConfidence, ResearchDirection, ResearchItemDatabaseType, ResearchSector, ResearchStatus } from "@/types/research";
 import type { WatchlistPriority, WatchlistSector } from "@/types/watchlist";
+import type { MarketContextAssetType, MarketContextRole } from "@/types/market-context";
 
 export type PremarketAiLocale = "en-US" | "zh-CN";
 export type PremarketAiMarketRegimeLabel = "risk_on" | "risk_off" | "mixed" | "event_driven" | "unclear";
@@ -112,6 +113,35 @@ export type PremarketAiNewsContextItem = {
   needsReview: boolean;
 };
 
+export type PremarketAiMarketContextAvailableAsset = {
+  assetId: string;
+  displaySymbol: string;
+  displayName: string;
+  assetType: MarketContextAssetType;
+  role: MarketContextRole;
+  status: "available";
+  current: number;
+  change: number;
+  changePercent: number;
+  open: number;
+  high: number;
+  low: number;
+  previousClose: number;
+  fetchedAt: string;
+};
+
+export type PremarketAiMarketContextUnavailableAsset = {
+  assetId: string;
+  displaySymbol: string;
+  status: "unavailable" | "provider_error";
+};
+
+export type PremarketAiMarketContext = {
+  status: "available" | "unavailable";
+  availableAssets: PremarketAiMarketContextAvailableAsset[];
+  unavailableAssets: PremarketAiMarketContextUnavailableAsset[];
+};
+
 export type PremarketAiContext = {
   planDate: string;
   locale: PremarketAiLocale;
@@ -119,6 +149,7 @@ export type PremarketAiContext = {
   existingPlan: PremarketAiExistingPlan | null;
   researchItems: PremarketAiResearchContextItem[];
   newsAnalyses: PremarketAiNewsContextItem[];
+  marketContext: PremarketAiMarketContext;
 };
 
 export type PremarketAiDraftMetadata = {
@@ -132,6 +163,8 @@ export type PremarketAiDraftMetadata = {
   newsItemsUsed: number;
   researchItemsUsed: number;
   watchlistItemsConsidered: number;
+  marketContextAssetsAvailable: number;
+  marketContextAssetsUnavailable: number;
 };
 
 export type PremarketAiDraftResponse = {

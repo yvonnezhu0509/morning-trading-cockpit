@@ -43,6 +43,8 @@ function mapMetadata(value: unknown, planDate: string, locale: PremarketAiLocale
     "newsItemsUsed",
     "researchItemsUsed",
     "watchlistItemsConsidered",
+    "marketContextAssetsAvailable",
+    "marketContextAssetsUnavailable",
   ] as const;
   if (
     value.planDate !== planDate ||
@@ -64,6 +66,8 @@ function mapMetadata(value: unknown, planDate: string, locale: PremarketAiLocale
     newsItemsUsed: value.newsItemsUsed as number,
     researchItemsUsed: value.researchItemsUsed as number,
     watchlistItemsConsidered: value.watchlistItemsConsidered as number,
+    marketContextAssetsAvailable: value.marketContextAssetsAvailable as number,
+    marketContextAssetsUnavailable: value.marketContextAssetsUnavailable as number,
   };
 }
 

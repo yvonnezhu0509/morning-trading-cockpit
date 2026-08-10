@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getNewsAnalysisModel, NEWS_ANALYSIS_PROMPT_VERSION } from "@/lib/ai-news-analysis/constants";
+import { MARKET_CONTEXT_UNIVERSE } from "@/lib/market-context/constants";
+import { getMarketContextSnapshot } from "@/lib/market-context/service";
 import {
   PREMARKET_AI_BACKGROUND_NEWS_LIMIT,
   PREMARKET_AI_MAX_NEWS_ITEMS,
@@ -12,6 +14,10 @@ import {
   selectPremarketAiResearchItems,
 } from "@/lib/premarket-ai/context";
 import { PremarketAiError } from "@/lib/premarket-ai/errors";
+import {
+  normalizeMarketContextForPremarketAi,
+  unavailablePremarketAiMarketContext,
+} from "@/lib/premarket-ai/market-context";
 import { getPacificDate, getPacificDateTimeUtc } from "@/lib/pacific-date";
 import { createClient } from "@/lib/supabase/server";
 import type {
@@ -19,6 +25,7 @@ import type {
   PremarketAiExistingPlan,
   PremarketAiExistingPlanItem,
   PremarketAiLocale,
+  PremarketAiMarketContext,
   PremarketAiNewsContextItem,
   PremarketAiResearchContextItem,
   PremarketAiWatchlistContextItem,
@@ -69,6 +76,18 @@ async function authenticatedContext(): Promise<ContextAuth> {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new PremarketAiError("UNAUTHORIZED");
   return { supabase, userId: data.user.id };
+}
+
+async function loadMarketContext(): Promise<PremarketAiMarketContext> {
+  try {
+    return normalizeMarketContextForPremarketAi(
+      await getMarketContextSnapshot(false),
+      MARKET_CONTEXT_UNIVERSE,
+    );
+  } catch {
+    // Market Context enhances the draft but must not block otherwise sufficient research context.
+    return unavailablePremarketAiMarketContext(MARKET_CONTEXT_UNIVERSE);
+  }
 }
 
 async function listActiveWatchlist(context: ContextAuth): Promise<PremarketAiWatchlistContextItem[]> {
@@ -250,10 +269,14 @@ async function listNewsAnalyses(context: ContextAuth, newsRows: NewsRow[], local
 
 export async function loadPremarketAiContext(input: { planDate: string; locale: PremarketAiLocale; now?: Date }): Promise<PremarketAiContext> {
   const auth = await authenticatedContext();
-  const [watchlist, existingPlan] = await Promise.all([listActiveWatchlist(auth), getExistingPlan(auth, input.planDate)]);
+  const [watchlist, existingPlan, marketContext] = await Promise.all([
+    listActiveWatchlist(auth),
+    getExistingPlan(auth, input.planDate),
+    loadMarketContext(),
+  ]);
   const activeTickers = watchlist.map((item) => item.ticker);
   const cutoff = getPremarketAiContextCutoff(input.planDate, input.now);
   const [researchItems, newsRows] = await Promise.all([listResearch(auth, activeTickers, cutoff), listNewsRows(auth, cutoff)]);
   const newsAnalyses = await listNewsAnalyses(auth, newsRows, input.locale, activeTickers);
-  return { planDate: input.planDate, locale: input.locale, watchlist, existingPlan, researchItems, newsAnalyses };
+  return { planDate: input.planDate, locale: input.locale, watchlist, existingPlan, researchItems, newsAnalyses, marketContext };
 }

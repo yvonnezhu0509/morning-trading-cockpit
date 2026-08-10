@@ -6,6 +6,7 @@ import {
 } from "../lib/premarket-ai/constants.ts";
 import {
   comparePremarketAiNews,
+  getPremarketAiTickerEvidence,
   hasSufficientPremarketAiContext,
   selectPremarketAiNewsItems,
   selectPremarketAiResearchItems,
@@ -18,8 +19,13 @@ import {
 import { createPremarketAiInputHash } from "../lib/premarket-ai/input-hash.ts";
 import { validatePremarketAiLanguage } from "../lib/premarket-ai/language-validator.ts";
 import {
+  normalizeMarketContextForPremarketAi,
+  unavailablePremarketAiMarketContext,
+} from "../lib/premarket-ai/market-context.ts";
+import {
   buildPremarketAiInstructions,
   buildPremarketAiInput,
+  marketContextPromptValue,
 } from "../lib/premarket-ai/prompt.ts";
 import {
   isValidPremarketAiPlanDate,
@@ -32,6 +38,12 @@ import {
   mapPremarketAiOverviewToInput,
   mapPremarketAiStockToInput,
 } from "../lib/premarket-ai/ui-mapping.ts";
+import { MARKET_CONTEXT_UNIVERSE } from "../lib/market-context/constants.ts";
+import {
+  availableMarketContextQuote,
+  createMarketContextSnapshot,
+  unavailableMarketContextQuote,
+} from "../lib/market-context/validation.ts";
 import { getPacificDate } from "../lib/pacific-date.ts";
 
 const validDraft = {
@@ -211,6 +223,52 @@ assert.deepEqual(
   ["direct", "macro", "unrelated"],
 );
 
+const marketAsset = (symbol) => {
+  const definition = MARKET_CONTEXT_UNIVERSE.find((item) => item.displaySymbol === symbol);
+  assert.ok(definition, `missing Market Context fixture definition for ${symbol}`);
+  return definition;
+};
+const marketFetchedAt = "2026-08-11T12:00:00.000Z";
+const marketSnapshot = (asOf, spyCurrent = 646.25) => createMarketContextSnapshot([
+  availableMarketContextQuote(
+    marketAsset("SMH"),
+    { c: 310, d: 3, dp: 0.977, h: 312, l: 305, o: 306, pc: 307 },
+    marketFetchedAt,
+  ),
+  availableMarketContextQuote(
+    marketAsset("SPY"),
+    {
+      c: spyCurrent,
+      d: spyCurrent - 647.5,
+      dp: ((spyCurrent - 647.5) / 647.5) * 100,
+      h: 648,
+      l: 644,
+      o: 647,
+      pc: 647.5,
+    },
+    marketFetchedAt,
+  ),
+  unavailableMarketContextQuote(marketAsset("VIX"), "provider_error"),
+], asOf);
+const normalizedMarketContext = normalizeMarketContextForPremarketAi(
+  marketSnapshot("2026-08-11T12:00:01.000Z"),
+  MARKET_CONTEXT_UNIVERSE,
+);
+assert.deepEqual(
+  normalizedMarketContext.availableAssets.map((item) => item.displaySymbol),
+  ["SPY", "SMH"],
+  "available assets must follow the fixed Market Context universe order",
+);
+assert.deepEqual(
+  normalizedMarketContext.unavailableAssets.map((item) => item.displaySymbol),
+  ["SPX", "VOO", "NDX", "QQQ", "VIX", "IWM"],
+  "missing and failed assets must remain explicit in fixed universe order",
+);
+const normalizedMarketPromptValue = marketContextPromptValue(normalizedMarketContext);
+assert.equal(normalizedMarketPromptValue.available_benchmarks.every((item) => item.status === "available"), true);
+assert.deepEqual(normalizedMarketPromptValue.unavailable_benchmarks, ["SPX", "VOO", "NDX", "QQQ", "VIX", "IWM"]);
+assert.doesNotMatch(JSON.stringify(normalizedMarketPromptValue), /provider_error|null/, "prompt data must omit provider errors and null quote fields");
+
 const context = {
   planDate: "2026-08-11",
   locale: "en-US",
@@ -218,9 +276,47 @@ const context = {
   existingPlan: null,
   researchItems: [research()],
   newsAnalyses: [news()],
+  marketContext: normalizedMarketContext,
 };
 assert.equal(hasSufficientPremarketAiContext({ ...context, researchItems: [], newsAnalyses: [] }), false, "watchlist alone is insufficient");
 assert.equal(hasSufficientPremarketAiContext(context), true);
+assert.equal(
+  hasSufficientPremarketAiContext({
+    ...context,
+    existingPlan: null,
+    researchItems: [],
+    newsAnalyses: [],
+    marketContext: normalizedMarketContext,
+  }),
+  false,
+  "Market Context alone must not satisfy the paid AI generation threshold",
+);
+assert.equal(
+  hasSufficientPremarketAiContext({
+    ...context,
+    marketContext: unavailablePremarketAiMarketContext(MARKET_CONTEXT_UNIVERSE),
+  }),
+  true,
+  "a provider failure must not block otherwise sufficient research context",
+);
+assert.deepEqual(getPremarketAiTickerEvidence(context), ["NVDA"]);
+const contextWithUnevidencedWatchlistTicker = {
+  ...context,
+  watchlist: [...context.watchlist, { ticker: "AMD", companyName: "AMD", sector: "Semiconductors", priority: "B", notes: "" }],
+};
+const groundedWithMarketOnlyTicker = groundPremarketAiDraft(
+  {
+    ...validDraft,
+    focus_stocks: [validDraft.focus_stocks[0], { ...validDraft.focus_stocks[0], ticker: "AMD" }],
+  },
+  ["NVDA", "AMD"],
+  getPremarketAiTickerEvidence(contextWithUnevidencedWatchlistTicker),
+);
+assert.deepEqual(
+  groundedWithMarketOnlyTicker.focus_stocks.map((item) => item.ticker),
+  ["NVDA"],
+  "Market Context must not create an otherwise unsupported focus stock",
+);
 
 const tooManyStocks = { ...validDraft, focus_stocks: Array.from({ length: PREMARKET_AI_MAX_FOCUS_STOCKS + 1 }, (_, index) => ({ ...validDraft.focus_stocks[0], ticker: `T${index}` })) };
 assert.equal(validatePremarketAiDraft(tooManyStocks).ok, false, "focus stocks must be capped at ten");
@@ -252,20 +348,67 @@ const secondHash = createPremarketAiInputHash({ context: structuredClone(context
 const changedHash = createPremarketAiInputHash({ context: { ...context, researchItems: [research({ content: "Changed observation" })] }, model: "gpt-4.1-mini", promptVersion: PREMARKET_AI_PROMPT_VERSION });
 assert.equal(firstHash, secondHash, "equivalent context must produce a stable hash");
 assert.notEqual(firstHash, changedHash, "context changes must change the hash");
+const asOfOnlyHash = createPremarketAiInputHash({
+  context: {
+    ...context,
+    marketContext: normalizeMarketContextForPremarketAi(
+      marketSnapshot("2026-08-11T12:05:00.000Z"),
+      MARKET_CONTEXT_UNIVERSE,
+    ),
+  },
+  model: "gpt-4.1-mini",
+  promptVersion: PREMARKET_AI_PROMPT_VERSION,
+});
+const changedQuoteHash = createPremarketAiInputHash({
+  context: {
+    ...context,
+    marketContext: normalizeMarketContextForPremarketAi(
+      marketSnapshot("2026-08-11T12:05:00.000Z", 650),
+      MARKET_CONTEXT_UNIVERSE,
+    ),
+  },
+  model: "gpt-4.1-mini",
+  promptVersion: PREMARKET_AI_PROMPT_VERSION,
+});
+assert.equal(firstHash, asOfOnlyHash, "a request-level Market Context asOf change alone must not invalidate the hash");
+assert.notEqual(firstHash, changedQuoteHash, "a real Market Context quote change must invalidate the hash");
 
 const prompt = buildPremarketAiInstructions("en-US") + buildPremarketAiInput(context);
+assert.match(prompt, /ACTIVE_WATCHLIST[\s\S]*CURRENT_MARKET_CONTEXT[\s\S]*VERIFIED_NEWS[\s\S]*USER_OBSERVATIONS[\s\S]*EXISTING_USER_PLAN/);
 assert.match(prompt, /VERIFIED NEWS[\s\S]*USER OBSERVATIONS[\s\S]*not verified fact/i);
 assert.match(prompt, /EXISTING USER PLAN[\s\S]*not a fact source/i);
 assert.match(prompt, /conditional scenario[\s\S]*Never say buy now/i);
-assert.equal(PREMARKET_AI_PROMPT_VERSION, "premarket-draft-v1");
+assert.match(prompt, /SPY and VOO[\s\S]*never be described as SPX values/i);
+assert.match(prompt, /QQQ[\s\S]*never be described as NDX values/i);
+assert.match(prompt, /Never infer a VIX value or direction from another asset/i);
+assert.match(prompt, /current snapshot[\s\S]*not a historical series/i);
+assert.match(prompt, /sustained rise[\s\S]*confirmed trend[\s\S]*all-day strength/i);
+assert.match(prompt, /futures curve[\s\S]*advance\/decline breadth[\s\S]*options skew[\s\S]*Treasury yields[\s\S]*volume profile[\s\S]*support\/resistance/i);
+assert.match(prompt, /Every focus stock requires ticker-specific evidence[\s\S]*Market Context[\s\S]*must never create a focus stock by itself/i);
+assert.match(prompt, /Prefer mixed when evidence conflicts[\s\S]*Prefer unclear when important benchmarks are broadly unavailable/i);
+assert.match(prompt, /"role": "broad_market"/, "the prompt must carry explicit benchmark roles");
+const unavailableMarketPrompt = buildPremarketAiInput({
+  ...context,
+  marketContext: unavailablePremarketAiMarketContext(MARKET_CONTEXT_UNIVERSE),
+});
+assert.match(unavailableMarketPrompt, /MARKET CONTEXT UNAVAILABLE/);
+assert.doesNotMatch(unavailableMarketPrompt, /"current"|"changePercent"|provider_error/);
+assert.equal(PREMARKET_AI_PROMPT_VERSION, "premarket-draft-v2");
 for (const forbiddenField of ["buy_score", "trade_now", "position_size"]) {
   assert.equal(Object.hasOwn(grounded, forbiddenField), false);
 }
 const serviceSource = readFileSync(new URL("../lib/premarket-ai/service.ts", import.meta.url), "utf8");
 assert.match(serviceSource, /hasSufficientPremarketAiContext[\s\S]*PREMARKET_AI_INSUFFICIENT_CONTEXT[\s\S]*generatePremarketAiDraft/);
+assert.match(serviceSource, /marketContextAssetsAvailable[\s\S]*marketContextAssetsUnavailable/);
+const contextSource = readFileSync(new URL("../lib/premarket-ai/context-supabase.ts", import.meta.url), "utf8");
+assert.match(contextSource, /getMarketContextSnapshot[\s\S]*normalizeMarketContextForPremarketAi/);
+assert.match(contextSource, /catch[\s\S]*unavailablePremarketAiMarketContext/);
+assert.doesNotMatch(contextSource, /fetch\([\s\S]*api\/market-context/, "server composition must not self-call the Market Context route");
 const clientSource = readFileSync(new URL("../lib/premarket-ai/client.ts", import.meta.url), "utf8");
 assert.match(clientSource, /planDate:\s*input\.planDate[\s\S]*locale:\s*input\.locale[\s\S]*force:\s*input\.force/);
 assert.doesNotMatch(clientSource, /title:\s*input\.|summary:\s*input\.|ticker:\s*input\./, "the client must never send news or plan content to the draft API");
+const schemaSource = readFileSync(new URL("../lib/premarket-ai/schema.ts", import.meta.url), "utf8");
+assert.doesNotMatch(schemaSource, /market_context/, "Market Context must not be added to source_types");
 const uiSource = readFileSync(new URL("../components/premarket/premarket-ai-draft.tsx", import.meta.url), "utf8");
 assert.match(uiSource, /AbortController[\s\S]*requestIdRef/);
 assert.match(uiSource, /onClick=\{\(\) => void generate\(hasDraft\)\}/, "draft generation must remain a manual action");
