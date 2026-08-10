@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Lock, Plus, RefreshCw, Unlock } from "lucide-react";
+import { MarketContextPanel } from "@/components/market-context/market-context-panel";
 import { PageHeader } from "@/components/page-header";
 import { PremarketAiDraft } from "@/components/premarket/premarket-ai-draft";
 import { PremarketEmptyState } from "@/components/premarket/premarket-empty-state";
@@ -244,6 +245,7 @@ export function PremarketPlanPage({ initialPlanDate }: Props) {
               <Stat label={t("premarket.stats.ignore")} value={String(classificationCounts.ignore)} />
             </section>
             <div className="flex justify-end"><button type="button" onClick={() => void changeStatus()} disabled={isChangingStatus} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">{isChangingStatus ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : plan.status === "frozen" ? <Unlock className="size-4" aria-hidden="true" /> : <Lock className="size-4" aria-hidden="true" />}{t(plan.status === "frozen" ? "premarket.unfreeze" : "premarket.freeze")}</button></div>
+            <MarketContextPanel />
             <PremarketPlanOverview
               key={`${plan.id}:${overviewApplication?.revision ?? 0}`}
               plan={plan}

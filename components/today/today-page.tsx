@@ -10,6 +10,7 @@ import {
   Plus,
   Sunrise,
 } from "lucide-react";
+import { MarketContextPanel } from "@/components/market-context/market-context-panel";
 import { NewsScanPanel } from "@/components/news/news-scan-panel";
 import { PageHeader } from "@/components/page-header";
 import { useTranslation } from "@/hooks/use-translation";
@@ -40,6 +41,7 @@ export function TodayPage() {
       </section>
 
       <div className="space-y-6 p-5 sm:p-8 lg:p-10">
+        <MarketContextPanel />
         <NewsScanPanel />
 
         <section aria-label={t("today.entriesAria")} className="grid gap-5 xl:grid-cols-2">
