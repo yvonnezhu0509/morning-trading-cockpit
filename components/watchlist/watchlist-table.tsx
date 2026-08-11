@@ -65,17 +65,17 @@ function ActiveToggle({
       aria-label={`${t(item.active ? "watchlist.toggle.disable" : "watchlist.toggle.enable")} ${item.ticker}`}
       onClick={onToggle}
       disabled={isBusy}
-      className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
+      className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium leading-none text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
     >
       <span
         aria-hidden="true"
-        className={`relative h-5 w-9 rounded-full transition-colors ${
-          item.active ? "bg-teal-700" : "bg-slate-300"
+        className={`relative h-[18px] w-[34px] shrink-0 rounded-full transition-colors duration-200 motion-reduce:transition-none ${
+          item.active ? "bg-teal-700/75" : "bg-slate-300"
         }`}
       >
         <span
-          className={`absolute top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${
-            item.active ? "translate-x-[18px]" : "translate-x-0.5"
+          className={`absolute left-0.5 top-1/2 size-3.5 -translate-y-1/2 rounded-full bg-white shadow-[0_1px_2px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 transition-transform duration-200 motion-reduce:transition-none ${
+            item.active ? "translate-x-4" : "translate-x-0"
           }`}
         />
       </span>
