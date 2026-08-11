@@ -8,6 +8,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
 import type { WatchlistItem, WatchlistPriority, WatchlistSector } from "@/types/watchlist";
 import { WATCHLIST_SECTORS } from "@/types/watchlist";
 import { WATCHLIST_SECTOR_LABEL_KEYS } from "@/lib/watchlist";
@@ -300,7 +301,12 @@ export function WatchlistTable({
 
                   return (
                     <tr key={item.id} className="text-sm text-slate-600 transition-colors hover:bg-slate-50/60">
-                      <th scope="row" className="truncate px-4 py-4 font-semibold tracking-[0.035em] text-slate-950">{item.ticker}</th>
+                      <th scope="row" className="truncate px-4 py-4">
+                        <StockTickerLink
+                          ticker={item.ticker}
+                          className="font-semibold tracking-[0.035em]"
+                        />
+                      </th>
                       <td className="truncate px-3 py-4" title={item.companyName}>{item.companyName || "—"}</td>
                       <td className="px-3 py-4 text-xs leading-5">{t(WATCHLIST_SECTOR_LABEL_KEYS[item.sector])}</td>
                       <td className="truncate px-3 py-4 text-xs" title={item.theme}>{item.theme || "—"}</td>
@@ -343,7 +349,9 @@ export function WatchlistTable({
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="break-words text-base font-semibold tracking-[0.035em] text-slate-950">{item.ticker}</h3>
+                        <h3 className="break-words text-base font-semibold tracking-[0.035em] text-slate-950">
+                          <StockTickerLink ticker={item.ticker} className="font-semibold" />
+                        </h3>
                         <PriorityBadge priority={item.priority} />
                       </div>
                       <p className="mt-1 break-words text-sm text-slate-600">{item.companyName || t("watchlist.table.noCompany")}</p>

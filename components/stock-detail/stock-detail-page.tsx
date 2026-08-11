@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Building2, LoaderCircle, RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { StockDetailChart } from "@/components/stock-detail/stock-detail-chart";
 import { useTranslation } from "@/hooks/use-translation";
 import type { TranslationKey } from "@/i18n/get-dictionary";
 import { ERROR_TRANSLATION_KEYS } from "@/lib/app-errors";
+import { getStockDetailHref } from "@/lib/stock-detail/navigation";
 import { isValidTicker, normalizeTicker, WATCHLIST_SECTOR_LABEL_KEYS } from "@/lib/watchlist";
 import {
   listWatchlistItems,
@@ -27,6 +29,7 @@ function loadErrorKey(error: unknown): TranslationKey {
 
 export function StockDetailPage({ initialTicker }: { initialTicker?: string }) {
   const { t } = useTranslation();
+  const router = useRouter();
   const [items, setItems] = useState<WatchlistItem[]>([]);
   const [selectedTicker, setSelectedTicker] = useState(() =>
     initialSelection(initialTicker),
@@ -99,7 +102,9 @@ export function StockDetailPage({ initialTicker }: { initialTicker?: string }) {
               <select
                 id="stock-detail-ticker"
                 value={selectedTicker}
-                onChange={(event) => setSelectedTicker(event.target.value)}
+                onChange={(event) =>
+                  router.push(getStockDetailHref(event.target.value))
+                }
                 disabled={isLoading && items.length === 0}
                 className="mt-2 block w-full max-w-xl min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100 disabled:cursor-wait disabled:bg-slate-50"
               >

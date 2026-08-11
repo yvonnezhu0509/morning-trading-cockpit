@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, ClipboardPenLine } from "lucide-react";
+import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
 import { useTranslation } from "@/hooks/use-translation";
 import type { PremarketAiDraft } from "@/types/premarket-ai";
 
@@ -21,7 +22,9 @@ export function PremarketAiStockCard({ stock, frozen, onApply }: Props) {
     <article className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h4 className="text-lg font-semibold text-slate-950">{stock.ticker}</h4>
+          <h4 className="text-lg font-semibold text-slate-950">
+            <StockTickerLink ticker={stock.ticker} className="font-semibold" />
+          </h4>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge>{t(`premarket.ai.stockClassification.${stock.classification}`)}</Badge>
             <Badge>{t(`premarket.direction.${stock.directional_bias}`)}</Badge>

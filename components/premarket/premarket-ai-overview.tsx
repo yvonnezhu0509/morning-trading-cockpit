@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, ClipboardPenLine } from "lucide-react";
+import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
 import { useTranslation } from "@/hooks/use-translation";
 import type { PremarketAiDraft, PremarketAiDraftMetadata } from "@/types/premarket-ai";
 
@@ -117,7 +118,7 @@ function StringList({ title, values }: { title: string; values: string[] }) {
 
 function TickerList({ values }: { values: string[] }) {
   if (!values.length) return null;
-  return <div className="mt-3 flex flex-wrap gap-1.5">{values.map((ticker) => <span key={ticker} className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{ticker}</span>)}</div>;
+  return <div className="mt-3 flex flex-wrap gap-1.5">{values.map((ticker) => <StockTickerLink key={ticker} ticker={ticker} className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700" />)}</div>;
 }
 
 function Meta({ label, value }: { label: string; value: string }) {

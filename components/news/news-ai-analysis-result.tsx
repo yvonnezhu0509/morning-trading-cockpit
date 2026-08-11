@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, Sparkles } from "lucide-react";
+import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
 import { useTranslation } from "@/hooks/use-translation";
 import {
   formatAffectedTickersEmpty,
@@ -104,7 +105,7 @@ export function NewsAiAnalysisResult({
         {analysis.affected_tickers.length > 0 ? (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {analysis.affected_tickers.map((ticker) => (
-              <span key={ticker} className="rounded-md bg-teal-100 px-2 py-1 text-xs font-semibold text-teal-900">{ticker}</span>
+              <StockTickerLink key={ticker} ticker={ticker} className="rounded-md bg-teal-100 px-2 py-1 text-xs font-semibold text-teal-900" />
             ))}
           </div>
         ) : (

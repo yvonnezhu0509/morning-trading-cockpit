@@ -12,6 +12,10 @@ import {
   resolveTradingViewSymbol,
   STOCK_TRADINGVIEW_SYMBOLS,
 } from "../lib/stock-detail/tradingview.ts";
+import {
+  canonicalizeStockTicker,
+  getStockDetailHref,
+} from "../lib/stock-detail/navigation.ts";
 import { STARTER_WATCHLIST } from "../lib/watchlist.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -22,10 +26,47 @@ const stockDetailPageSource = read("components/stock-detail/stock-detail-page.ts
 const stockDetailChartSource = read("components/stock-detail/stock-detail-chart.tsx");
 const sharedWidgetSource = read("components/market-context/tradingview-market-chart.tsx");
 const marketChartPanelSource = read("components/market-context/market-context-chart-panel.tsx");
+const tickerLinkSource = read("components/stocks/stock-ticker-link.tsx");
+const navigationSource = read("lib/stock-detail/navigation.ts");
 
 assert.match(stockDetailRouteSource, /<StockDetailPage/);
 assert.match(stockDetailPageSource, /<StockDetailChart/);
 assert.doesNotMatch(stockDetailPageSource, /PlaceholderPage/);
+assert.match(stockDetailRouteSource, /key=\{initialTicker \?\? "default-watchlist-stock"\}/);
+assert.match(stockDetailPageSource, /router\.push\(getStockDetailHref\(event\.target\.value\)\)/);
+
+assert.equal(canonicalizeStockTicker("  brk.b  "), "BRK.B");
+assert.equal(getStockDetailHref("nvda"), "/stock-detail?ticker=NVDA");
+assert.equal(getStockDetailHref(" brk.b "), "/stock-detail?ticker=BRK.B");
+assert.equal(getStockDetailHref("TEST"), "/stock-detail?ticker=TEST");
+assert.equal(getStockDetailHref("BRK/B"), "/stock-detail?ticker=BRK%2FB");
+assert.equal(getStockDetailHref("A B"), "/stock-detail?ticker=A%20B");
+assert.match(tickerLinkSource, /import Link from "next\/link"/);
+assert.match(tickerLinkSource, /href=\{getStockDetailHref\(canonicalTicker\)\}/);
+assert.doesNotMatch(tickerLinkSource, /window\.location|onClick=|<button/);
+
+const tickerLinkConsumers = [
+  "components/watchlist/watchlist-table.tsx",
+  "components/premarket/premarket-plan-table.tsx",
+  "components/premarket/premarket-ai-stock-card.tsx",
+  "components/premarket/premarket-ai-overview.tsx",
+  "components/news/ai-news-insights.tsx",
+  "components/news/news-ai-analysis-result.tsx",
+  "components/news/recent-news-list.tsx",
+  "components/research/research-item-card.tsx",
+];
+for (const path of tickerLinkConsumers) {
+  const source = read(path);
+  assert.match(source, /StockTickerLink/, `${path} must expose structured ticker navigation`);
+  assert.doesNotMatch(source, /window\.location/, `${path} must use normal Next.js navigation`);
+  const usages = source.match(/<StockTickerLink\b[\s\S]*?\/>/g) ?? [];
+  assert.ok(usages.length > 0, `${path} must use self-closing ticker links without nested controls`);
+}
+assert.doesNotMatch(
+  `${tickerLinkSource}\n${navigationSource}`,
+  /supabase|openai|TradingView|finnhub|financialmodelingprep|fetch\(|\/api\//i,
+  "ticker navigation must remain independent from databases, AI, charts, and providers",
+);
 
 assert.equal(DEFAULT_STOCK_DETAIL_CHART_MODE, "candles");
 assert.match(stockDetailChartSource, /DEFAULT_STOCK_DETAIL_CHART_MODE/);

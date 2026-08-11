@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
+import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
 import { useTranslation } from "@/hooks/use-translation";
 import type {
   Dictionary,
@@ -133,12 +134,11 @@ function TopEventCard({
       {item.affectedTickers.length > 0 ? (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {item.affectedTickers.map((ticker) => (
-            <span
+            <StockTickerLink
               key={ticker}
+              ticker={ticker}
               className="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800"
-            >
-              {ticker}
-            </span>
+            />
           ))}
         </div>
       ) : null}
@@ -192,7 +192,9 @@ function TickerImpactCard({
   return (
     <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="text-base font-semibold text-slate-950">{impact.ticker}</h4>
+        <h4 className="text-base font-semibold text-slate-950">
+          <StockTickerLink ticker={impact.ticker} className="font-semibold" />
+        </h4>
         <span className="text-xs font-medium text-slate-500">
           {number.format(impact.eventCount)} {eventLabel}
         </span>

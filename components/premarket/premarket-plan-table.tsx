@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
+import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
 import { useTranslation } from "@/hooks/use-translation";
 import { getPremarketCompleteness } from "@/lib/premarket-plan";
 import {
@@ -89,10 +90,10 @@ function ProgressBadge({ item }: { item: PremarketPlanItem }) {
 
 function PlanRow({ item, onOpen }: { item: PremarketPlanItem; onOpen: (item: PremarketPlanItem) => void }) {
   const { t } = useTranslation();
-  return <tr className="text-slate-700"><td className="px-5 py-4 font-semibold text-slate-950">{item.ticker}</td><td className="px-4 py-4">{t(`premarket.classification.${item.classification}`)}</td><td className="px-4 py-4">{t(`premarket.direction.${item.direction}`)}</td><td className="px-4 py-4 tabular-nums">{item.importanceScore}</td><td className="max-w-60 px-4 py-4"><p className="line-clamp-2 text-slate-600">{item.catalystSummary || t("premarket.table.noCatalyst")}</p></td><td className="px-4 py-4"><ProgressBadge item={item} /></td><td className="px-5 py-4 text-right"><button type="button" onClick={() => onOpen(item)} className="font-medium text-teal-700 hover:text-teal-900">{t("premarket.table.review")}</button></td></tr>;
+  return <tr className="text-slate-700"><td className="px-5 py-4"><StockTickerLink ticker={item.ticker} className="font-semibold" /></td><td className="px-4 py-4">{t(`premarket.classification.${item.classification}`)}</td><td className="px-4 py-4">{t(`premarket.direction.${item.direction}`)}</td><td className="px-4 py-4 tabular-nums">{item.importanceScore}</td><td className="max-w-60 px-4 py-4"><p className="line-clamp-2 text-slate-600">{item.catalystSummary || t("premarket.table.noCatalyst")}</p></td><td className="px-4 py-4"><ProgressBadge item={item} /></td><td className="px-5 py-4 text-right"><button type="button" onClick={() => onOpen(item)} className="font-medium text-teal-700 hover:text-teal-900">{t("premarket.table.review")}</button></td></tr>;
 }
 
 function PlanCard({ item, onOpen }: { item: PremarketPlanItem; onOpen: (item: PremarketPlanItem) => void }) {
   const { t } = useTranslation();
-  return <article className="p-5"><div className="flex items-start justify-between gap-4"><div><h3 className="font-semibold text-slate-950">{item.ticker}</h3><p className="mt-1 text-sm text-slate-500">{t(`premarket.classification.${item.classification}`)} · {t(`premarket.direction.${item.direction}`)}</p></div><ProgressBadge item={item} /></div><p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">{item.catalystSummary || t("premarket.table.noCatalyst")}</p><div className="mt-4 flex items-center justify-between"><span className="text-sm text-slate-600">{t("premarket.table.importance")}: <strong className="text-slate-900">{item.importanceScore}</strong></span><button type="button" onClick={() => onOpen(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50">{t("premarket.table.review")}</button></div></article>;
+  return <article className="p-5"><div className="flex items-start justify-between gap-4"><div><h3 className="font-semibold text-slate-950"><StockTickerLink ticker={item.ticker} className="font-semibold" /></h3><p className="mt-1 text-sm text-slate-500">{t(`premarket.classification.${item.classification}`)} · {t(`premarket.direction.${item.direction}`)}</p></div><ProgressBadge item={item} /></div><p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">{item.catalystSummary || t("premarket.table.noCatalyst")}</p><div className="mt-4 flex items-center justify-between"><span className="text-sm text-slate-600">{t("premarket.table.importance")}: <strong className="text-slate-900">{item.importanceScore}</strong></span><button type="button" onClick={() => onOpen(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50">{t("premarket.table.review")}</button></div></article>;
 }

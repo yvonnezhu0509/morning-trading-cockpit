@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, LoaderCircle, Newspaper } from "lucide-react";
+import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
 import { NewsAiAnalysis } from "@/components/news/news-ai-analysis";
 import { NewsAiBatchControls } from "@/components/news/news-ai-batch-controls";
 import { NewsFilters } from "@/components/news/news-filters";
@@ -227,7 +228,7 @@ export function RecentNewsList({
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><span className="font-medium text-slate-700">{item.sourceName}</span><span aria-hidden="true">·</span><time dateTime={item.publishedAt}>{dateFormatter.format(new Date(item.publishedAt))}</time><span aria-hidden="true">·</span><span>Finnhub</span></div>
                   <h3 className="mt-2 text-base font-semibold leading-6 text-slate-950">{item.title}</h3>
                   {item.summary ? <div className="mt-3"><p className="text-xs font-medium uppercase tracking-wide text-slate-400">{t("news.list.sourceSummary")}</p><p className="mt-1 line-clamp-3 text-sm leading-6 text-slate-600">{item.summary}</p></div> : null}
-                  <div className="mt-3 flex flex-wrap gap-1.5" aria-label={t("news.filters.ticker")}>{item.tickers.map((value) => <span key={value} className="rounded-md bg-teal-50 px-2 py-1 text-xs font-medium text-teal-800">{value}</span>)}</div>
+                  <div className="mt-3 flex flex-wrap gap-1.5" aria-label={t("news.filters.ticker")}>{item.tickers.map((value) => <StockTickerLink key={value} ticker={value} className="rounded-md bg-teal-50 px-2 py-1 text-xs font-medium text-teal-800" />)}</div>
                 </div>
                 {isSafeNewsUrl(item.url) ? <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900">{t("news.list.original")}<ArrowUpRight className="size-4" aria-hidden="true" /></a> : null}
               </div>

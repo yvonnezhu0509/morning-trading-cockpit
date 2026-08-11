@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
+import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
 import {
   getResearchDirectionLabelKey,
   getResearchSectorLabelKey,
@@ -107,8 +108,11 @@ export function ResearchItemCard({
           {item.tickers.length > 0 ? (
             <ul aria-label={t("research.card.tickersAria")} className="mt-4 flex flex-wrap gap-2">
               {item.tickers.map((ticker) => (
-                <li key={ticker} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold tracking-[0.04em] text-slate-700">
-                  {ticker}
+                <li key={ticker}>
+                  <StockTickerLink
+                    ticker={ticker}
+                    className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold tracking-[0.04em] text-slate-700"
+                  />
                 </li>
               ))}
             </ul>
