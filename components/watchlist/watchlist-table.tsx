@@ -244,15 +244,14 @@ export function WatchlistTable({
     });
   }, [activeFilter, items, priorityFilter, search, sectorFilter]);
 
-  const activeVisibleTickers = useMemo(() => {
+  const activeVisibleKey = useMemo(() => {
     const active = new Set(items.filter((item) => item.active).map((item) => item.ticker));
-    return visibleTickers.filter((ticker) => active.has(ticker));
+    return visibleTickers.filter((ticker) => active.has(ticker)).join("|");
   }, [items, visibleTickers]);
-  const activeVisibleKey = activeVisibleTickers.join(",");
 
   useEffect(() => {
-    onVisibleTickersChange(activeVisibleTickers);
-  }, [activeVisibleKey, activeVisibleTickers, onVisibleTickersChange]);
+    onVisibleTickersChange(activeVisibleKey ? activeVisibleKey.split("|") : []);
+  }, [activeVisibleKey, onVisibleTickersChange]);
 
   const hasFilters =
     search.trim() !== "" ||

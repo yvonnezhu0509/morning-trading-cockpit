@@ -97,10 +97,14 @@ assert.match(freshnessSource, /isCommonEarlyClose/);
 
 const hookSource = read("hooks/use-visibility-auto-refresh.ts");
 assert.match(hookSource, /document\.visibilityState !== "visible"/);
-assert.match(hookSource, /document\.visibilityState === "visible"\) void run\(\)/, "becoming visible must refresh immediately");
+assert.match(hookSource, /document\.visibilityState === "visible"\) void run\("visible"\)/, "becoming visible must refresh immediately");
 assert.match(hookSource, /clearTimeout\(timeout\)/);
 assert.match(hookSource, /removeEventListener\("visibilitychange"/);
 assert.match(hookSource, /\[intervalMs, refreshKey\]/, "ticker/key changes must clean and replace the refresh lifecycle");
+assert.match(hookSource, /refreshRef\.current = refresh/, "callback identity changes must update a ref without rebuilding the timer");
+assert.match(hookSource, /lastLifecycleKeyRef\.current !== lifecycleKey/, "identical semantic keys must not trigger another immediate refresh");
+assert.match(hookSource, /runningRef\.current\?\.key === lifecycleKey/, "in-flight state must survive effect replay");
+assert.doesNotMatch(hookSource, /\[intervalMs, refreshKey, refresh\]|\[refresh, intervalMs, refreshKey\]/, "callback identity must not be a lifecycle dependency");
 
 const marketPanelSource = read("components/market-context/market-context-panel.tsx");
 const stockQuoteSource = read("components/stock-detail/stock-detail-quote-summary.tsx");
@@ -179,6 +183,10 @@ assert.match(watchlistPageSource, /item\.active && visible\.has\(item\.ticker\)/
 assert.match(watchlistPageSource, /slice\(0, MAX_WATCHLIST_QUOTE_BATCH\)/, "the client must never send the whole Watchlist");
 assert.match(watchlistPageSource, /useVisibilityAutoRefresh[\s\S]*WATCHLIST_AUTO_REFRESH_MS/);
 assert.match(watchlistPageSource, /mergeWatchlistQuoteResults/);
+assert.match(watchlistPageSource, /autoRefreshTickers\.join\("\|"\)/, "Watchlist refresh must use a canonical semantic ticker key");
+assert.match(watchlistPageSource, /quoteRequestKeyRef\.current === autoRefreshKey[\s\S]*return;/, "an identical in-flight key must not issue or abort another request");
+assert.match(watchlistPageSource, /quoteRequestKeyRef\.current !== autoRefreshKey[\s\S]*\.abort\(\)/, "ticker-change aborts must require a genuinely different key");
+assert.match(watchlistPageSource, /\}, \[autoRefreshKey\]\);/, "ticker array reference changes must not recreate the request callback");
 assert.match(watchlistTableSource, /observeTicker\(item\.ticker, "desktop"\)/);
 assert.match(watchlistTableSource, /observeTicker\(item\.ticker, "mobile"\)/);
 assert.match(watchlistTableSource, /StockTickerLink/);
@@ -186,6 +194,7 @@ assert.match(watchlistTableSource, /<StockTickerLink\b[^>]*\/>/u, "ticker naviga
 assert.match(visibleTickersSource, /new IntersectionObserver/);
 assert.match(visibleTickersSource, /threshold: 0\.1/);
 assert.match(visibleTickersSource, /rootMargin: "200px 0px"/);
+assert.match(visibleTickersSource, /canonicalKey === lastPublishedKeyRef\.current/, "identical observer output must not propagate a new visible value");
 assert.doesNotMatch(visibleTickersSource, /setInterval/);
 assert.match(watchlistQuoteClientSource, /fetch\("\/api\/watchlist\/quotes"/);
 assert.doesNotMatch(watchlistQuoteClientSource, /finnhub\.io|FINNHUB_API_KEY/);

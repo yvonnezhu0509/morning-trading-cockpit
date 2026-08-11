@@ -19,6 +19,7 @@ export function useVisibleTickers(): {
   const visibleNodesRef = useRef(new Set<HTMLElement>());
   const callbacksRef = useRef(new Map<string, (element: TickerElement) => void>());
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastPublishedKeyRef = useRef("");
 
   const publish = useCallback(() => {
     if (timerRef.current !== undefined) clearTimeout(timerRef.current);
@@ -28,6 +29,9 @@ export function useVisibleTickers(): {
           .map((node) => node.dataset.watchlistTicker)
           .filter((ticker): ticker is string => Boolean(ticker)),
       )].toSorted();
+      const canonicalKey = tickers.join("|");
+      if (canonicalKey === lastPublishedKeyRef.current) return;
+      lastPublishedKeyRef.current = canonicalKey;
       setVisibleTickers((current) => sameTickers(current, tickers) ? current : tickers);
     }, WATCHLIST_VISIBLE_TICKERS_DEBOUNCE_MS);
   }, []);

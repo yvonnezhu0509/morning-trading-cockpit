@@ -84,6 +84,8 @@ export function WatchlistPage() {
   const initialLoadStartedRef = useRef(false);
   const quoteControllerRef = useRef<AbortController | undefined>(undefined);
   const quoteRequestIdRef = useRef(0);
+  const quoteRequestKeyRef = useRef<string | undefined>(undefined);
+  const unmountAbortTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const loadData = useCallback(async () => {
     if (loadingRef.current) {
@@ -133,15 +135,32 @@ export function WatchlistPage() {
       .slice(0, MAX_WATCHLIST_QUOTE_BATCH)
       .map((item) => item.ticker);
   }, [items, visibleTickers]);
-  const autoRefreshKey = autoRefreshTickers.join(",");
+  const autoRefreshKey = autoRefreshTickers.join("|");
 
   const refreshVisibleQuotes = useCallback(async () => {
-    if (autoRefreshTickers.length === 0) return;
-    const requestedTickers = [...autoRefreshTickers];
+    if (!autoRefreshKey) {
+      if (quoteControllerRef.current) {
+        quoteRequestIdRef.current += 1;
+        quoteControllerRef.current.abort();
+        quoteControllerRef.current = undefined;
+        quoteRequestKeyRef.current = undefined;
+        setIsRefreshingQuotes(false);
+      }
+      return;
+    }
+    if (
+      quoteControllerRef.current &&
+      quoteRequestKeyRef.current === autoRefreshKey
+    ) return;
+    const requestedTickers = autoRefreshKey.split("|");
     const requestId = ++quoteRequestIdRef.current;
-    quoteControllerRef.current?.abort();
+    if (
+      quoteControllerRef.current &&
+      quoteRequestKeyRef.current !== autoRefreshKey
+    ) quoteControllerRef.current.abort();
     const controller = new AbortController();
     quoteControllerRef.current = controller;
+    quoteRequestKeyRef.current = autoRefreshKey;
     setIsRefreshingQuotes(true);
     try {
       const result = await requestWatchlistQuotes({
@@ -160,25 +179,35 @@ export function WatchlistPage() {
     } finally {
       if (requestId === quoteRequestIdRef.current) {
         quoteControllerRef.current = undefined;
+        quoteRequestKeyRef.current = undefined;
         setIsRefreshingQuotes(false);
       }
     }
-  }, [autoRefreshTickers]);
+  }, [autoRefreshKey]);
 
   useEffect(() => {
+    if (unmountAbortTimerRef.current !== undefined) {
+      clearTimeout(unmountAbortTimerRef.current);
+      unmountAbortTimerRef.current = undefined;
+    }
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
         quoteRequestIdRef.current += 1;
         quoteControllerRef.current?.abort();
         quoteControllerRef.current = undefined;
+        quoteRequestKeyRef.current = undefined;
         setIsRefreshingQuotes(false);
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
-      quoteRequestIdRef.current += 1;
-      quoteControllerRef.current?.abort();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      unmountAbortTimerRef.current = setTimeout(() => {
+        quoteRequestIdRef.current += 1;
+        quoteControllerRef.current?.abort();
+        quoteControllerRef.current = undefined;
+        quoteRequestKeyRef.current = undefined;
+      }, 0);
     };
   }, []);
 
