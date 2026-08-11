@@ -138,16 +138,7 @@ export function WatchlistPage() {
   const autoRefreshKey = autoRefreshTickers.join("|");
 
   const refreshVisibleQuotes = useCallback(async () => {
-    if (!autoRefreshKey) {
-      if (quoteControllerRef.current) {
-        quoteRequestIdRef.current += 1;
-        quoteControllerRef.current.abort();
-        quoteControllerRef.current = undefined;
-        quoteRequestKeyRef.current = undefined;
-        setIsRefreshingQuotes(false);
-      }
-      return;
-    }
+    if (!autoRefreshKey) return;
     if (
       quoteControllerRef.current &&
       quoteRequestKeyRef.current === autoRefreshKey
@@ -186,6 +177,20 @@ export function WatchlistPage() {
   }, [autoRefreshKey]);
 
   useEffect(() => {
+    if (
+      autoRefreshKey &&
+      quoteControllerRef.current &&
+      quoteRequestKeyRef.current !== autoRefreshKey
+    ) {
+      quoteRequestIdRef.current += 1;
+      quoteControllerRef.current.abort();
+      quoteControllerRef.current = undefined;
+      quoteRequestKeyRef.current = undefined;
+      setIsRefreshingQuotes(false);
+    }
+  }, [autoRefreshKey]);
+
+  useEffect(() => {
     if (unmountAbortTimerRef.current !== undefined) {
       clearTimeout(unmountAbortTimerRef.current);
       unmountAbortTimerRef.current = undefined;
@@ -215,6 +220,7 @@ export function WatchlistPage() {
     refreshVisibleQuotes,
     WATCHLIST_AUTO_REFRESH_MS,
     autoRefreshKey,
+    { preserveKeyCadence: true },
   );
 
   const focusForm = () => {

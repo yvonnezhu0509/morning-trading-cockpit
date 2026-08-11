@@ -19,6 +19,7 @@ import {
   markWatchlistQuoteFailures,
   mergeWatchlistQuoteResults,
 } from "../lib/watchlist/quote-state.ts";
+import { KeyedRefreshCadence } from "../hooks/use-visibility-auto-refresh.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
@@ -32,6 +33,159 @@ assert.equal(WATCHLIST_QUOTE_CONCURRENCY, 4);
 assert.equal(LIVE_QUOTE_DEDUPE_TTL_MS, 5_000);
 assert.equal(OPEN_MARKET_STALE_AFTER_MS, 120_000);
 assert.equal(CLOSED_MARKET_STALE_AFTER_MS, 7 * 24 * 60 * 60_000);
+
+const settlePromises = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+class FakeClock {
+  nowMs = 0;
+  nextTimerId = 1;
+  timers = new Map();
+
+  now = () => this.nowMs;
+
+  setTimeout = (callback, delayMs) => {
+    const timerId = this.nextTimerId++;
+    this.timers.set(timerId, {
+      callback,
+      dueAt: this.nowMs + Math.max(0, delayMs),
+    });
+    return timerId;
+  };
+
+  clearTimeout = (timerId) => {
+    this.timers.delete(timerId);
+  };
+
+  async advanceTo(targetMs) {
+    assert.ok(targetMs >= this.nowMs, "fake clock cannot move backwards");
+    while (true) {
+      const next = [...this.timers.entries()]
+        .filter(([, timer]) => timer.dueAt <= targetMs)
+        .toSorted((left, right) => left[1].dueAt - right[1].dueAt)[0];
+      if (!next) break;
+      const [timerId, timer] = next;
+      this.timers.delete(timerId);
+      this.nowMs = timer.dueAt;
+      timer.callback();
+      await settlePromises();
+    }
+    this.nowMs = targetMs;
+    await settlePromises();
+  }
+}
+
+function createCadenceScenario(refresh = async () => {}) {
+  const clock = new FakeClock();
+  const invocations = [];
+  const cadence = new KeyedRefreshCadence(
+    WATCHLIST_AUTO_REFRESH_MS,
+    async (key, reason) => {
+      invocations.push({ key, reason, at: clock.now() });
+      await refresh(key, reason);
+    },
+    clock,
+  );
+  cadence.activate(true);
+  return { cadence, clock, invocations };
+}
+
+{
+  const { cadence, clock, invocations } = createCadenceScenario();
+  cadence.setKey("K");
+  await settlePromises();
+  cadence.setKey("K");
+  cadence.deactivate();
+  cadence.activate(true);
+  cadence.setKey("K");
+  await settlePromises();
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0]], "K → K and effect replay must not restart its cadence");
+  await clock.advanceTo(30_000);
+  await clock.advanceTo(60_000);
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0], ["K", 30_000], ["K", 60_000]], "a stable key must refresh once per cadence");
+}
+
+{
+  const { cadence, clock, invocations } = createCadenceScenario();
+  cadence.setKey("K");
+  await settlePromises();
+  await clock.advanceTo(10_000);
+  cadence.setKey("");
+  await clock.advanceTo(15_000);
+  cadence.setKey("K");
+  await settlePromises();
+  assert.equal(invocations.length, 1, "K → empty → K before due must not refresh immediately");
+  await clock.advanceTo(30_000);
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0], ["K", 30_000]], "transient empty state must preserve K's original due time");
+}
+
+{
+  const { cadence, clock, invocations } = createCadenceScenario();
+  cadence.setKey("K");
+  await settlePromises();
+  await clock.advanceTo(10_000);
+  cadence.setKey("");
+  await clock.advanceTo(30_001);
+  cadence.setKey("K");
+  await settlePromises();
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0], ["K", 30_001]], "K returning after its due time may refresh immediately");
+}
+
+{
+  const { cadence, clock, invocations } = createCadenceScenario();
+  cadence.setKey("K");
+  await settlePromises();
+  await clock.advanceTo(5_000);
+  cadence.setKey("L");
+  await settlePromises();
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0], ["L", 5_000]], "a genuinely new non-empty key must refresh immediately");
+}
+
+{
+  const { cadence, clock, invocations } = createCadenceScenario();
+  cadence.setKey("K");
+  await settlePromises();
+  await clock.advanceTo(5_000);
+  cadence.setVisible(false);
+  await clock.advanceTo(10_000);
+  cadence.setVisible(true);
+  await settlePromises();
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0], ["K", 10_000]], "hidden → visible must force an immediate refresh");
+  await clock.advanceTo(40_000);
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0], ["K", 10_000], ["K", 40_000]], "visible refresh must restart K's cadence");
+}
+
+{
+  const { cadence, clock, invocations } = createCadenceScenario();
+  cadence.setKey("K");
+  await settlePromises();
+  await clock.advanceTo(29_999);
+  cadence.setKey("L");
+  await settlePromises();
+  await clock.advanceTo(30_000);
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0], ["L", 29_999]], "a key transition next to K's due time must clear K's old timer");
+}
+
+{
+  const pending = [];
+  const { cadence, clock, invocations } = createCadenceScenario(() => new Promise((resolve) => pending.push(resolve)));
+  cadence.setKey("K");
+  await settlePromises();
+  await clock.advanceTo(5_000);
+  cadence.setKey("");
+  await clock.advanceTo(10_000);
+  cadence.setKey("K");
+  await clock.advanceTo(30_000);
+  assert.equal(invocations.length, 1, "same-key request already in flight must not be duplicated at due time");
+  await clock.advanceTo(35_000);
+  pending.shift()();
+  await settlePromises();
+  assert.deepEqual(invocations.map(({ key, at }) => [key, at]), [["K", 0], ["K", 35_000]], "an overdue in-flight key must refresh once when the prior request settles");
+  pending.shift()();
+  await settlePromises();
+}
 
 const providerUnixSeconds = 1_786_441_800;
 const payload = parseFinnhubQuote({
@@ -100,11 +254,11 @@ assert.match(hookSource, /document\.visibilityState !== "visible"/);
 assert.match(hookSource, /document\.visibilityState === "visible"\) void run\("visible"\)/, "becoming visible must refresh immediately");
 assert.match(hookSource, /clearTimeout\(timeout\)/);
 assert.match(hookSource, /removeEventListener\("visibilitychange"/);
-assert.match(hookSource, /\[intervalMs, refreshKey\]/, "ticker/key changes must clean and replace the refresh lifecycle");
+assert.match(hookSource, /keyedCadenceRef\.current\?\.setKey\(refreshKey\)/, "key changes must update the keyed cadence scheduler");
 assert.match(hookSource, /refreshRef\.current = refresh/, "callback identity changes must update a ref without rebuilding the timer");
 assert.match(hookSource, /lastLifecycleKeyRef\.current !== lifecycleKey/, "identical semantic keys must not trigger another immediate refresh");
 assert.match(hookSource, /runningRef\.current\?\.key === lifecycleKey/, "in-flight state must survive effect replay");
-assert.doesNotMatch(hookSource, /\[intervalMs, refreshKey, refresh\]|\[refresh, intervalMs, refreshKey\]/, "callback identity must not be a lifecycle dependency");
+assert.doesNotMatch(hookSource, /\[intervalMs,\s*preserveKeyCadence,\s*refreshKey,\s*refresh\]|\[refresh,\s*intervalMs/, "callback identity must not be a lifecycle dependency");
 
 const marketPanelSource = read("components/market-context/market-context-panel.tsx");
 const stockQuoteSource = read("components/stock-detail/stock-detail-quote-summary.tsx");
@@ -187,6 +341,10 @@ assert.match(watchlistPageSource, /autoRefreshTickers\.join\("\|"\)/, "Watchlist
 assert.match(watchlistPageSource, /quoteRequestKeyRef\.current === autoRefreshKey[\s\S]*return;/, "an identical in-flight key must not issue or abort another request");
 assert.match(watchlistPageSource, /quoteRequestKeyRef\.current !== autoRefreshKey[\s\S]*\.abort\(\)/, "ticker-change aborts must require a genuinely different key");
 assert.match(watchlistPageSource, /\}, \[autoRefreshKey\]\);/, "ticker array reference changes must not recreate the request callback");
+assert.match(watchlistPageSource, /if \(!autoRefreshKey\) return;/, "an empty observer key must not abort or issue a request");
+assert.match(watchlistPageSource, /preserveKeyCadence: true/, "Watchlist must opt in to keyed cadence memory");
+assert.doesNotMatch(marketPanelSource, /preserveKeyCadence/, "Market Context refresh semantics must remain unchanged");
+assert.doesNotMatch(stockQuoteSource, /preserveKeyCadence/, "Stock Detail refresh semantics must remain unchanged");
 assert.match(watchlistTableSource, /observeTicker\(item\.ticker, "desktop"\)/);
 assert.match(watchlistTableSource, /observeTicker\(item\.ticker, "mobile"\)/);
 assert.match(watchlistTableSource, /StockTickerLink/);
