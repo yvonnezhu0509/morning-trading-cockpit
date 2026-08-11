@@ -4,7 +4,8 @@ import type {
   MarketContextQuote,
   MarketContextSnapshot,
 } from "@/types/market-context";
-import { parseFinnhubQuote, type FinnhubQuotePayload } from "../live-quotes/validation";
+import { parseFinnhubQuoteValue } from "../live-quotes/finnhub-parser.mjs";
+import type { FinnhubQuotePayload } from "../live-quotes/validation";
 import type { LiveQuote } from "@/types/live-quote";
 
 export type ParsedFmpQuote = {
@@ -19,7 +20,9 @@ function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-export { parseFinnhubQuote };
+export function parseFinnhubQuote(value: unknown): FinnhubQuotePayload | null {
+  return parseFinnhubQuoteValue(value) as FinnhubQuotePayload | null;
+}
 
 function validIsoTimestamp(value: string): boolean {
   return !Number.isNaN(Date.parse(value));

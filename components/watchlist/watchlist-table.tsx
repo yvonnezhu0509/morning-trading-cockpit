@@ -1,14 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FilterX,
   LoaderCircle,
   Pencil,
   Search,
   Trash2,
+  TriangleAlert,
 } from "lucide-react";
 import { StockTickerLink } from "@/components/stocks/stock-ticker-link";
+import { useFreshnessClock } from "@/hooks/use-freshness-clock";
+import { useVisibleTickers } from "@/hooks/use-visible-tickers";
+import { isLiveQuoteStale } from "@/lib/live-quotes/freshness";
+import type { LiveQuote } from "@/types/live-quote";
 import type { WatchlistItem, WatchlistPriority, WatchlistSector } from "@/types/watchlist";
 import { WATCHLIST_SECTORS } from "@/types/watchlist";
 import { WATCHLIST_SECTOR_LABEL_KEYS } from "@/lib/watchlist";
@@ -16,9 +21,13 @@ import { useTranslation } from "@/hooks/use-translation";
 
 type WatchlistTableProps = {
   items: WatchlistItem[];
+  quotesByTicker: Readonly<Record<string, LiveQuote>>;
+  failedTickers: ReadonlySet<string>;
+  isRefreshingQuotes: boolean;
   deletingIds: ReadonlySet<string>;
   togglingIds: ReadonlySet<string>;
   savingId?: string;
+  onVisibleTickersChange: (tickers: string[]) => void;
   onEdit: (item: WatchlistItem) => void;
   onToggleActive: (item: WatchlistItem) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -136,11 +145,75 @@ function RowActions({
   );
 }
 
+function WatchlistQuote({
+  quote,
+  refreshFailed,
+  now,
+}: {
+  quote: LiveQuote | undefined;
+  refreshFailed: boolean;
+  now: number;
+}) {
+  const { locale, t } = useTranslation();
+  if (!quote) return <span className="text-sm text-slate-400">—</span>;
+  if (quote.status !== "available" || quote.price === null) {
+    return <span title={t("liveQuotes.unavailable")} className="text-sm text-slate-400">—<span className="sr-only"> {t("liveQuotes.unavailable")}</span></span>;
+  }
+  const change = quote.change ?? 0;
+  const changePercent = quote.changePercent ?? 0;
+  const directionClass = change > 0
+    ? "text-teal-700"
+    : change < 0
+      ? "text-rose-700"
+      : "text-slate-500";
+  const stale = isLiveQuoteStale(quote.providerTimestamp, new Date(now));
+  return (
+    <div className="min-w-0 tabular-nums">
+      <p className="text-sm font-medium text-slate-800">{formatPrice(quote.price, locale)}</p>
+      <p className={`mt-0.5 text-xs font-medium ${directionClass}`}>
+        {formatSigned(change, locale)} ({formatPercent(changePercent, locale)})
+      </p>
+      {stale ? <p className="mt-1 text-[10px] font-medium leading-4 text-amber-700">{t("liveQuotes.stale")}</p> : null}
+      {refreshFailed ? (
+        <span title={t("liveQuotes.refreshFailed")} className="mt-1 inline-flex text-amber-600">
+          <TriangleAlert className="size-3" aria-hidden="true" />
+          <span className="sr-only">{t("liveQuotes.refreshFailed")}</span>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function formatPrice(value: number, locale: "en-US" | "zh-CN"): string {
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+function formatSigned(value: number, locale: "en-US" | "zh-CN"): string {
+  return new Intl.NumberFormat(locale, {
+    signDisplay: "exceptZero",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+function formatPercent(value: number, locale: "en-US" | "zh-CN"): string {
+  return `${formatSigned(value, locale)}%`;
+}
+
 export function WatchlistTable({
   items,
+  quotesByTicker,
+  failedTickers,
+  isRefreshingQuotes,
   deletingIds,
   togglingIds,
   savingId,
+  onVisibleTickersChange,
   onEdit,
   onToggleActive,
   onDelete,
@@ -150,6 +223,8 @@ export function WatchlistTable({
   const [sectorFilter, setSectorFilter] = useState<SectorFilter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>("all");
+  const { visibleTickers, observeTicker } = useVisibleTickers();
+  const now = useFreshnessClock();
 
   const filteredItems = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -168,6 +243,16 @@ export function WatchlistTable({
       return matchesSearch && matchesSector && matchesPriority && matchesActive;
     });
   }, [activeFilter, items, priorityFilter, search, sectorFilter]);
+
+  const activeVisibleTickers = useMemo(() => {
+    const active = new Set(items.filter((item) => item.active).map((item) => item.ticker));
+    return visibleTickers.filter((ticker) => active.has(ticker));
+  }, [items, visibleTickers]);
+  const activeVisibleKey = activeVisibleTickers.join(",");
+
+  useEffect(() => {
+    onVisibleTickersChange(activeVisibleTickers);
+  }, [activeVisibleKey, activeVisibleTickers, onVisibleTickersChange]);
 
   const hasFilters =
     search.trim() !== "" ||
@@ -194,8 +279,9 @@ export function WatchlistTable({
         <h2 id="watchlist-table-heading" className="text-lg font-semibold tracking-[-0.02em] text-slate-950">
           {t("watchlist.table.title")}
         </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          {t("watchlist.table.count", { filtered: filteredItems.length, total: items.length })}
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
+          <span>{t("watchlist.table.count", { filtered: filteredItems.length, total: items.length })}</span>
+          {isRefreshingQuotes ? <span className="text-xs text-teal-700">{t("watchlist.quotes.refreshing")}</span> : null}
         </p>
       </div>
 
@@ -282,14 +368,15 @@ export function WatchlistTable({
               <caption className="sr-only">{t("watchlist.table.caption")}</caption>
               <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-[0.05em] text-slate-500">
                 <tr>
-                  <th scope="col" className="w-[9%] px-4 py-3.5">{t("watchlist.table.ticker")}</th>
-                  <th scope="col" className="w-[14%] px-3 py-3.5">{t("watchlist.table.company")}</th>
-                  <th scope="col" className="w-[14%] px-3 py-3.5">{t("watchlist.table.sector")}</th>
-                  <th scope="col" className="w-[13%] px-3 py-3.5">{t("watchlist.table.theme")}</th>
-                  <th scope="col" className="w-[8%] px-3 py-3.5">{t("watchlist.table.priority")}</th>
-                  <th scope="col" className="w-[11%] px-3 py-3.5">{t("watchlist.table.enabled")}</th>
-                  <th scope="col" className="w-[17%] px-3 py-3.5">{t("watchlist.table.notes")}</th>
-                  <th scope="col" className="w-[14%] px-3 py-3.5">{t("watchlist.table.actions")}</th>
+                  <th scope="col" className="w-[8%] px-4 py-3.5">{t("watchlist.table.ticker")}</th>
+                  <th scope="col" className="w-[12%] px-3 py-3.5">{t("watchlist.table.company")}</th>
+                  <th scope="col" className="w-[12%] px-3 py-3.5">{t("watchlist.table.sector")}</th>
+                  <th scope="col" className="w-[10%] px-3 py-3.5">{t("watchlist.table.theme")}</th>
+                  <th scope="col" className="w-[7%] px-3 py-3.5">{t("watchlist.table.priority")}</th>
+                  <th scope="col" className="w-[14%] px-3 py-3.5">{t("watchlist.table.quote")}</th>
+                  <th scope="col" className="w-[10%] px-3 py-3.5">{t("watchlist.table.enabled")}</th>
+                  <th scope="col" className="w-[14%] px-3 py-3.5">{t("watchlist.table.notes")}</th>
+                  <th scope="col" className="w-[13%] px-3 py-3.5">{t("watchlist.table.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -300,7 +387,7 @@ export function WatchlistTable({
                   const isBusy = isDeleting || isToggling || isSaving;
 
                   return (
-                    <tr key={item.id} className="text-sm text-slate-600 transition-colors hover:bg-slate-50/60">
+                    <tr key={item.id} ref={observeTicker(item.ticker, "desktop")} data-watchlist-ticker={item.ticker} className="text-sm text-slate-600 transition-colors hover:bg-slate-50/60">
                       <th scope="row" className="truncate px-4 py-4">
                         <StockTickerLink
                           ticker={item.ticker}
@@ -311,6 +398,9 @@ export function WatchlistTable({
                       <td className="px-3 py-4 text-xs leading-5">{t(WATCHLIST_SECTOR_LABEL_KEYS[item.sector])}</td>
                       <td className="truncate px-3 py-4 text-xs" title={item.theme}>{item.theme || "—"}</td>
                       <td className="px-3 py-4"><PriorityBadge priority={item.priority} /></td>
+                      <td className="px-3 py-4">
+                        <WatchlistQuote quote={quotesByTicker[item.ticker]} refreshFailed={failedTickers.has(item.ticker)} now={now} />
+                      </td>
                       <td className="px-3 py-4">
                         <ActiveToggle
                           item={item}
@@ -345,7 +435,7 @@ export function WatchlistTable({
               const isBusy = isDeleting || isToggling || isSaving;
 
               return (
-                <article key={item.id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
+                <article key={item.id} ref={observeTicker(item.ticker, "mobile")} data-watchlist-ticker={item.ticker} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -362,6 +452,13 @@ export function WatchlistTable({
                       isToggling={isToggling}
                       onToggle={() => void onToggleActive(item)}
                     />
+                  </div>
+
+                  <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2.5">
+                    <p className="text-[11px] font-medium text-slate-400">{t("watchlist.table.quote")}</p>
+                    <div className="mt-1">
+                      <WatchlistQuote quote={quotesByTicker[item.ticker]} refreshFailed={failedTickers.has(item.ticker)} now={now} />
+                    </div>
                   </div>
 
                   <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">

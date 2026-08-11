@@ -31,3 +31,18 @@ export type LiveQuoteErrorResponse = {
   ok: false;
   code: "UNAUTHORIZED" | "INVALID_TICKER" | "LIVE_QUOTE_NOT_CONFIGURED" | "LIVE_QUOTE_FAILED";
 };
+
+export type WatchlistQuoteBatchSuccessResponse = {
+  ok: true;
+  quotes: Record<string, LiveQuote>;
+  unavailable: string[];
+};
+
+export type WatchlistQuoteBatchErrorResponse = {
+  ok: false;
+  code:
+    | "UNAUTHORIZED"
+    | "INVALID_WATCHLIST_QUOTE_REQUEST"
+    | "LIVE_QUOTE_NOT_CONFIGURED"
+    | "WATCHLIST_QUOTES_FAILED";
+};

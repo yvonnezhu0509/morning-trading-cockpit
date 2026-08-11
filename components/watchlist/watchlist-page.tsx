@@ -9,6 +9,11 @@ import {
   type WatchlistFormResult,
 } from "@/components/watchlist/watchlist-form";
 import { WatchlistTable } from "@/components/watchlist/watchlist-table";
+import { useVisibilityAutoRefresh } from "@/hooks/use-visibility-auto-refresh";
+import {
+  MAX_WATCHLIST_QUOTE_BATCH,
+  WATCHLIST_AUTO_REFRESH_MS,
+} from "@/lib/live-quotes/constants";
 import {
   createStarterWatchlist,
   createWatchlistItem,
@@ -19,6 +24,12 @@ import {
   WatchlistError,
 } from "@/lib/watchlist-supabase";
 import { sortWatchlistItems } from "@/lib/watchlist";
+import { requestWatchlistQuotes } from "@/lib/watchlist/quote-client";
+import {
+  markWatchlistQuoteFailures,
+  mergeWatchlistQuoteResults,
+  type WatchlistQuoteState,
+} from "@/lib/watchlist/quote-state";
 import type { WatchlistItem, WatchlistItemInput } from "@/types/watchlist";
 import { ERROR_TRANSLATION_KEYS } from "@/lib/app-errors";
 import { useTranslation } from "@/hooks/use-translation";
@@ -63,8 +74,16 @@ export function WatchlistPage() {
   const [isImporting, setIsImporting] = useState(false);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set());
+  const [visibleTickers, setVisibleTickers] = useState<string[]>([]);
+  const [quoteState, setQuoteState] = useState<WatchlistQuoteState>(() => ({
+    quotesByTicker: {},
+    failedTickers: new Set(),
+  }));
+  const [isRefreshingQuotes, setIsRefreshingQuotes] = useState(false);
   const loadingRef = useRef(false);
   const initialLoadStartedRef = useRef(false);
+  const quoteControllerRef = useRef<AbortController | undefined>(undefined);
+  const quoteRequestIdRef = useRef(0);
 
   const loadData = useCallback(async () => {
     if (loadingRef.current) {
@@ -105,6 +124,68 @@ export function WatchlistPage() {
       { labelKey: "watchlist.stats.sectors" as const, value: new Set(items.map((item) => item.sector)).size },
     ],
     [items],
+  );
+
+  const autoRefreshTickers = useMemo(() => {
+    const visible = new Set(visibleTickers);
+    return items
+      .filter((item) => item.active && visible.has(item.ticker))
+      .slice(0, MAX_WATCHLIST_QUOTE_BATCH)
+      .map((item) => item.ticker);
+  }, [items, visibleTickers]);
+  const autoRefreshKey = autoRefreshTickers.join(",");
+
+  const refreshVisibleQuotes = useCallback(async () => {
+    if (autoRefreshTickers.length === 0) return;
+    const requestedTickers = [...autoRefreshTickers];
+    const requestId = ++quoteRequestIdRef.current;
+    quoteControllerRef.current?.abort();
+    const controller = new AbortController();
+    quoteControllerRef.current = controller;
+    setIsRefreshingQuotes(true);
+    try {
+      const result = await requestWatchlistQuotes({
+        tickers: requestedTickers,
+        signal: controller.signal,
+      });
+      if (requestId !== quoteRequestIdRef.current) return;
+      setQuoteState((current) => mergeWatchlistQuoteResults(
+        current,
+        requestedTickers,
+        result.quotes,
+      ));
+    } catch (error) {
+      if (requestId !== quoteRequestIdRef.current || (error instanceof Error && error.name === "AbortError")) return;
+      setQuoteState((current) => markWatchlistQuoteFailures(current, requestedTickers));
+    } finally {
+      if (requestId === quoteRequestIdRef.current) {
+        quoteControllerRef.current = undefined;
+        setIsRefreshingQuotes(false);
+      }
+    }
+  }, [autoRefreshTickers]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        quoteRequestIdRef.current += 1;
+        quoteControllerRef.current?.abort();
+        quoteControllerRef.current = undefined;
+        setIsRefreshingQuotes(false);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      quoteRequestIdRef.current += 1;
+      quoteControllerRef.current?.abort();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
+  useVisibilityAutoRefresh(
+    refreshVisibleQuotes,
+    WATCHLIST_AUTO_REFRESH_MS,
+    autoRefreshKey,
   );
 
   const focusForm = () => {
@@ -393,9 +474,13 @@ export function WatchlistPage() {
             ) : (
               <WatchlistTable
                 items={items}
+                quotesByTicker={quoteState.quotesByTicker}
+                failedTickers={quoteState.failedTickers}
+                isRefreshingQuotes={isRefreshingQuotes}
                 deletingIds={deletingIds}
                 togglingIds={togglingIds}
                 savingId={savingId}
+                onVisibleTickersChange={setVisibleTickers}
                 onEdit={openEditForm}
                 onToggleActive={handleToggleActive}
                 onDelete={handleDelete}
