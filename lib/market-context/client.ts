@@ -35,6 +35,22 @@ export class MarketContextClientError extends Error {
   }
 }
 
+export function mergeMarketContextSnapshots(
+  previous: MarketContextSnapshot | undefined,
+  next: MarketContextSnapshot,
+): { snapshot: MarketContextSnapshot; hadRefreshFailure: boolean } {
+  if (!previous) return { snapshot: next, hadRefreshFailure: false };
+  const previousById = new Map(previous.assets.map((quote) => [quote.assetId, quote]));
+  let hadRefreshFailure = false;
+  const assets = next.assets.map((quote) => {
+    const lastQuote = previousById.get(quote.assetId);
+    if (quote.status === "available" || lastQuote?.status !== "available") return quote;
+    hadRefreshFailure = true;
+    return lastQuote;
+  });
+  return { snapshot: { ...next, assets }, hadRefreshFailure };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -61,6 +77,7 @@ function mapQuote(value: unknown): MarketContextQuote | null {
     typeof value.status !== "string" || !statuses.has(value.status as MarketContextQuoteStatus) ||
     typeof value.quoteCapability !== "string" || !capabilities.has(value.quoteCapability as MarketContextQuoteCapability) ||
     !numberKeys.every((key) => nullableNumber(value[key])) ||
+    (value.providerTimestamp !== null && !validTimestamp(value.providerTimestamp)) ||
     (value.fetchedAt !== null && !validTimestamp(value.fetchedAt))
   ) return null;
   if (value.status === "available" && (numberKeys.some((key) => value[key] === null) || typeof value.fetchedAt !== "string")) return null;

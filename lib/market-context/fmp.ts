@@ -37,13 +37,15 @@ export async function fetchFmpMarketContextQuote(
     });
     if (!response.ok) return unavailableMarketContextQuote(asset, "provider_error", "fmp");
     const payload: unknown = await response.json().catch(() => null);
-    const parsed = parseFmpQuote(payload, new Date().toISOString(), asset.providerSymbol);
+    const fetchedAt = new Date().toISOString();
+    const parsed = parseFmpQuote(payload, fetchedAt, asset.providerSymbol);
     return parsed.ok
       ? availableMarketContextQuote(
           asset,
           parsed.value.quote,
-          parsed.value.fetchedAt,
+          fetchedAt,
           "fmp",
+          parsed.value.providerTimestamp,
         )
       : unavailableMarketContextQuote(asset, parsed.status, "fmp");
   } catch {

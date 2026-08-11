@@ -4,11 +4,12 @@ import type {
   MarketContextQuote,
   MarketContextSnapshot,
 } from "@/types/market-context";
+import { parseFinnhubQuote, type FinnhubQuotePayload } from "../live-quotes/validation.ts";
+import type { LiveQuote } from "@/types/live-quote";
 
-type FinnhubQuotePayload = { c: number; d: number; dp: number; h: number; l: number; o: number; pc: number };
 export type ParsedFmpQuote = {
   quote: FinnhubQuotePayload;
-  fetchedAt: string;
+  providerTimestamp: string | null;
 };
 export type FmpQuoteParseResult =
   | { ok: true; value: ParsedFmpQuote }
@@ -18,17 +19,7 @@ function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-export function parseFinnhubQuote(value: unknown): FinnhubQuotePayload | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  const keys = ["c", "d", "dp", "h", "l", "o", "pc"] as const;
-  if (!keys.every((key) => finiteNumber(record[key]))) return null;
-  const quote = Object.fromEntries(keys.map((key) => [key, record[key]])) as FinnhubQuotePayload;
-  if (quote.c <= 0 || quote.pc <= 0 || keys.every((key) => quote[key] === 0)) return null;
-  if (quote.h < 0 || quote.l < 0 || quote.o < 0 || quote.pc < 0) return null;
-  if (quote.h > 0 && quote.l > 0 && quote.h < quote.l) return null;
-  return quote;
-}
+export { parseFinnhubQuote };
 
 function validIsoTimestamp(value: string): boolean {
   return !Number.isNaN(Date.parse(value));
@@ -72,17 +63,17 @@ export function parseFmpQuote(
   });
   if (!quote) return { ok: false, status: "unavailable" };
 
-  let fetchedAt = fallbackFetchedAt;
+  let timestampValue: string | null = null;
   if (record.timestamp !== undefined && record.timestamp !== null) {
     if (!finiteNumber(record.timestamp) || record.timestamp <= 0) {
       return { ok: false, status: "provider_error" };
     }
     const timestamp = new Date(record.timestamp * 1000);
     if (Number.isNaN(timestamp.getTime())) return { ok: false, status: "provider_error" };
-    fetchedAt = timestamp.toISOString();
+    timestampValue = timestamp.toISOString();
   }
-  if (!validIsoTimestamp(fetchedAt)) return { ok: false, status: "provider_error" };
-  return { ok: true, value: { quote, fetchedAt } };
+  if (!validIsoTimestamp(fallbackFetchedAt)) return { ok: false, status: "provider_error" };
+  return { ok: true, value: { quote, providerTimestamp: timestampValue } };
 }
 
 function emptyValues() {
@@ -124,7 +115,13 @@ export function unavailableMarketContextQuote(
   status: "unavailable" | "provider_error",
   provider: MarketContextProvider = asset.provider,
 ): MarketContextQuote {
-  return { ...quoteDefinition(asset, provider), status, ...emptyValues(), fetchedAt: null };
+  return {
+    ...quoteDefinition(asset, provider),
+    status,
+    ...emptyValues(),
+    providerTimestamp: null,
+    fetchedAt: null,
+  };
 }
 
 export function availableMarketContextQuote(
@@ -132,6 +129,7 @@ export function availableMarketContextQuote(
   quote: FinnhubQuotePayload,
   fetchedAt: string,
   provider: MarketContextProvider = asset.provider,
+  providerTimestamp: string | null = null,
 ): MarketContextQuote {
   return {
     ...quoteDefinition(asset, provider),
@@ -143,7 +141,44 @@ export function availableMarketContextQuote(
     high: quote.h,
     low: quote.l,
     previousClose: quote.pc,
+    providerTimestamp,
     fetchedAt,
+  };
+}
+
+export function marketContextQuoteFromLiveQuote(
+  asset: MarketContextAssetDefinition,
+  quote: LiveQuote,
+): MarketContextQuote {
+  if (
+    quote.status !== "available" ||
+    quote.price === null ||
+    quote.change === null ||
+    quote.changePercent === null ||
+    quote.open === null ||
+    quote.high === null ||
+    quote.low === null ||
+    quote.previousClose === null ||
+    quote.fetchedAt === null
+  ) {
+    return unavailableMarketContextQuote(
+      asset,
+      quote.status === "provider_error" ? "provider_error" : "unavailable",
+      quote.provider,
+    );
+  }
+  return {
+    ...quoteDefinition(asset, quote.provider),
+    status: "available",
+    current: quote.price,
+    change: quote.change,
+    changePercent: quote.changePercent,
+    open: quote.open,
+    high: quote.high,
+    low: quote.low,
+    previousClose: quote.previousClose,
+    providerTimestamp: quote.providerTimestamp,
+    fetchedAt: quote.fetchedAt,
   };
 }
 

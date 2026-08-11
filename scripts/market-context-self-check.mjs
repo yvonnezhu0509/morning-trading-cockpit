@@ -125,7 +125,7 @@ assert.equal(fmpSpX.value.quote.h, 5360.2);
 assert.equal(fmpSpX.value.quote.l, 5180.1);
 assert.equal(fmpSpX.value.quote.o, 5200.5);
 assert.equal(fmpSpX.value.quote.pc, 5149.7);
-assert.equal(fmpSpX.value.fetchedAt, "2024-01-01T00:00:00.000Z", "FMP Unix seconds must become an ISO timestamp");
+assert.equal(fmpSpX.value.providerTimestamp, "2024-01-01T00:00:00.000Z", "FMP Unix seconds must become a provider timestamp");
 
 const fmpVix = parseFmpQuote([{
   symbol: "^VIX",
@@ -164,14 +164,16 @@ assert.equal(isWholeMarketContextProviderFailure([providerError]), true);
 const fmpSpXQuote = availableMarketContextQuote(
   bySymbol.get("SPX"),
   fmpSpX.value.quote,
-  fmpSpX.value.fetchedAt,
+  fetchedAt,
   "fmp",
+  fmpSpX.value.providerTimestamp,
 );
 const fmpVixQuote = availableMarketContextQuote(
   bySymbol.get("VIX"),
   fmpVix.value.quote,
-  fmpVix.value.fetchedAt,
+  fetchedAt,
   "fmp",
+  fmpVix.value.providerTimestamp,
 );
 assert.equal(fmpSpXQuote.provider, "fmp");
 assert.equal(fmpVixQuote.provider, "fmp");
@@ -244,11 +246,11 @@ assert.deepEqual(
   "Premarket AI Market Context must use the stable universe order",
 );
 
-assert.equal(MARKET_CONTEXT_SUCCESS_TTL_MS, 60_000);
+assert.equal(MARKET_CONTEXT_SUCCESS_TTL_MS, 8_000);
 const cache = new MarketContextSnapshotCache();
 cache.set(partialSnapshot, 1_000);
-assert.equal(cache.get(60_999, false), partialSnapshot, "snapshot must be reused inside 60-second TTL");
-assert.equal(cache.get(61_000, false), null, "snapshot must expire after 60 seconds");
+assert.equal(cache.get(8_999, false), partialSnapshot, "snapshot must be reused inside 8-second TTL");
+assert.equal(cache.get(9_000, false), null, "snapshot must expire after 8 seconds");
 cache.set(partialSnapshot, 1_000);
 assert.equal(cache.get(2_000, true), null, "refresh=true must bypass a valid cache entry");
 
@@ -263,9 +265,13 @@ assert.notEqual(bySymbol.get("VIX").providerSymbol, "UVXY");
 
 const finnhubSource = readFileSync(new URL("../lib/market-context/finnhub.ts", import.meta.url), "utf8");
 assert.match(finnhubSource, /import "server-only"/);
-assert.match(finnhubSource, /process\.env\.FINNHUB_API_KEY/);
 assert.doesNotMatch(finnhubSource, /NEXT_PUBLIC_/);
-assert.match(finnhubSource, /X-Finnhub-Token/);
+assert.match(finnhubSource, /fetchFinnhubLiveQuote/);
+const sharedFinnhubSource = readFileSync(new URL("../lib/live-quotes/finnhub.ts", import.meta.url), "utf8");
+assert.match(sharedFinnhubSource, /import "server-only"/);
+assert.match(sharedFinnhubSource, /process\.env\.FINNHUB_API_KEY/);
+assert.match(sharedFinnhubSource, /X-Finnhub-Token/);
+assert.doesNotMatch(sharedFinnhubSource, /NEXT_PUBLIC_/);
 const fmpSource = readFileSync(new URL("../lib/market-context/fmp.ts", import.meta.url), "utf8");
 assert.match(fmpSource, /import "server-only"/);
 assert.match(fmpSource, /process\.env\.FMP_API_KEY/);

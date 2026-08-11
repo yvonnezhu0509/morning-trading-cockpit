@@ -39,10 +39,11 @@ async function mapWithConcurrency<T, R>(
 async function safelyFetchFinnhubQuote(
   asset: MarketContextAssetDefinition,
   configured: boolean,
+  force: boolean,
 ): Promise<MarketContextQuote> {
   if (!configured) return unavailableMarketContextQuote(asset, "provider_error", "finnhub");
   try {
-    return await fetchFinnhubMarketContextQuote(asset);
+    return await fetchFinnhubMarketContextQuote(asset, force);
   } catch {
     return unavailableMarketContextQuote(asset, "provider_error", "finnhub");
   }
@@ -59,8 +60,9 @@ async function safelyFetchFmpQuote(asset: MarketContextAssetDefinition): Promise
 async function fetchQuoteWithProviderFallback(
   asset: MarketContextAssetDefinition,
   providers: { finnhub: boolean; fmp: boolean },
+  force: boolean,
 ): Promise<MarketContextQuote> {
-  const finnhubQuote = await safelyFetchFinnhubQuote(asset, providers.finnhub);
+  const finnhubQuote = await safelyFetchFinnhubQuote(asset, providers.finnhub, force);
   return applyFmpIndexFallback({
     asset,
     finnhubQuote,
@@ -76,21 +78,39 @@ function configuredProviders(): { finnhub: boolean; fmp: boolean } {
   return providers;
 }
 
-export async function getMarketContextSnapshot(refresh = false): Promise<MarketContextSnapshot> {
-  const now = Date.now();
-  const cached = snapshotCache.get(now, refresh);
-  if (cached) return cached;
+let pendingSnapshot: Promise<MarketContextSnapshot> | undefined;
+let snapshotRequestVersion = 0;
 
+async function fetchMarketContextSnapshot(
+  refresh: boolean,
+  requestVersion: number,
+): Promise<MarketContextSnapshot> {
   const providers = configuredProviders();
   const assets = await mapWithConcurrency(
     MARKET_CONTEXT_UNIVERSE,
     MARKET_CONTEXT_CONCURRENCY,
-    (asset) => fetchQuoteWithProviderFallback(asset, providers),
+    (asset) => fetchQuoteWithProviderFallback(asset, providers, refresh),
   );
   if (isWholeMarketContextProviderFailure(assets)) {
     throw new MarketContextProviderError("MARKET_CONTEXT_PROVIDER_FAILED");
   }
   const snapshot = createMarketContextSnapshot(assets, new Date().toISOString());
-  snapshotCache.set(snapshot, Date.now());
+  if (snapshotRequestVersion === requestVersion) snapshotCache.set(snapshot, Date.now());
   return snapshot;
+}
+
+export async function getMarketContextSnapshot(refresh = false): Promise<MarketContextSnapshot> {
+  const now = Date.now();
+  const cached = snapshotCache.get(now, refresh);
+  if (cached) return cached;
+  if (!refresh && pendingSnapshot) return pendingSnapshot;
+
+  const requestVersion = ++snapshotRequestVersion;
+  const request = fetchMarketContextSnapshot(refresh, requestVersion);
+  if (!refresh) pendingSnapshot = request;
+  try {
+    return await request;
+  } finally {
+    if (pendingSnapshot === request) pendingSnapshot = undefined;
+  }
 }

@@ -5,6 +5,7 @@ import { Building2, LoaderCircle, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { StockDetailChart } from "@/components/stock-detail/stock-detail-chart";
+import { StockDetailQuoteSummary } from "@/components/stock-detail/stock-detail-quote-summary";
 import { useTranslation } from "@/hooks/use-translation";
 import type { TranslationKey } from "@/i18n/get-dictionary";
 import { ERROR_TRANSLATION_KEYS } from "@/lib/app-errors";
@@ -203,7 +204,10 @@ export function StockDetailPage({ initialTicker }: { initialTicker?: string }) {
         ) : null}
 
         {selectedTicker ? (
-          <StockDetailChart key={selectedTicker} ticker={selectedTicker} />
+          <>
+            <StockDetailQuoteSummary key={`quote-${selectedTicker}`} ticker={selectedTicker} />
+            <StockDetailChart key={selectedTicker} ticker={selectedTicker} />
+          </>
         ) : null}
       </div>
     </>

@@ -1,3 +1,5 @@
+import type { LiveQuoteStatus, MarketDataProvider } from "@/types/live-quote";
+
 export const MARKET_CONTEXT_ASSET_TYPES = ["index", "etf"] as const;
 export const MARKET_CONTEXT_ROLES = [
   "broad_market",
@@ -11,9 +13,9 @@ export const MARKET_CONTEXT_QUOTE_STATUSES = ["available", "unavailable", "provi
 
 export type MarketContextAssetType = (typeof MARKET_CONTEXT_ASSET_TYPES)[number];
 export type MarketContextRole = (typeof MARKET_CONTEXT_ROLES)[number];
-export type MarketContextQuoteStatus = (typeof MARKET_CONTEXT_QUOTE_STATUSES)[number];
+export type MarketContextQuoteStatus = LiveQuoteStatus;
 export type MarketContextQuoteCapability = "supported" | "experimental";
-export type MarketContextProvider = "finnhub" | "fmp";
+export type MarketContextProvider = MarketDataProvider;
 
 export type MarketContextAssetDefinition = {
   id: string;
@@ -42,6 +44,7 @@ export type MarketContextQuote = Omit<
   high: number | null;
   low: number | null;
   previousClose: number | null;
+  providerTimestamp: string | null;
   fetchedAt: string | null;
 };
 
