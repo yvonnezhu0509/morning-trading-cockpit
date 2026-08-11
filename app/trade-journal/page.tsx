@@ -1,5 +1,6 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { TradeJournalPage as TradeJournalWorkspace } from "@/components/trade-journal/trade-journal-page";
+import { getPacificDate } from "@/lib/pacific-date";
 
 export default function TradeJournalPage() {
-  return <PlaceholderPage titleKey="nav.tradeJournal" />;
+  return <TradeJournalWorkspace initialTradeDate={getPacificDate()} />;
 }
