@@ -4,6 +4,7 @@ import type {
   WatchlistPriority,
 } from "@/types/watchlist";
 import type { TranslationKey } from "@/i18n/get-dictionary";
+import { isValidTickerValue, normalizeTickerValue } from "./ticker.mjs";
 
 export const WATCHLIST_PRIORITY_OPTIONS = [
   { value: "A", labelKey: "watchlist.priority.A" },
@@ -81,12 +82,11 @@ export const STARTER_WATCHLIST = [
 >;
 
 export function normalizeTicker(value: string): string {
-  return value.trim().toUpperCase().replace(/\s+/g, "");
+  return normalizeTickerValue(value) as string;
 }
 
 export function isValidTicker(value: string): boolean {
-  const ticker = normalizeTicker(value);
-  return ticker.length <= 20 && /^[A-Z0-9]+(?:[.-][A-Z0-9]+)*$/.test(ticker);
+  return isValidTickerValue(value) as boolean;
 }
 
 export function sortWatchlistItems(items: WatchlistItem[]): WatchlistItem[] {
