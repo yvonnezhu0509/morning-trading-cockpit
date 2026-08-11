@@ -1,7 +1,7 @@
 import {
   CLOSED_MARKET_STALE_AFTER_MS,
   OPEN_MARKET_STALE_AFTER_MS,
-} from "./constants.ts";
+} from "./constants";
 
 const NEW_YORK_PARTS = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",

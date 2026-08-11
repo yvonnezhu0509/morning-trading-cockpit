@@ -4,7 +4,7 @@ import type {
   MarketContextQuote,
   MarketContextSnapshot,
 } from "@/types/market-context";
-import { parseFinnhubQuote, type FinnhubQuotePayload } from "../live-quotes/validation.ts";
+import { parseFinnhubQuote, type FinnhubQuotePayload } from "../live-quotes/validation";
 import type { LiveQuote } from "@/types/live-quote";
 
 export type ParsedFmpQuote = {
