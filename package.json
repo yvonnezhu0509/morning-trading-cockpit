@@ -12,7 +12,8 @@
     "check:market-context": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/market-context-self-check.mjs",
     "check:ai-news-analysis": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/ai-news-analysis-self-check.mjs",
     "check:premarket-ai": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/premarket-ai-self-check.mjs",
-    "check:trade-journal": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/trade-journal-self-check.mjs"
+    "check:trade-journal": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/trade-journal-self-check.mjs",
+    "check:playbook": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/playbook-self-check.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
