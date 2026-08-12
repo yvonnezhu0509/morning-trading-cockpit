@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { SettingsPage } from "@/components/settings/settings-page";
 
-export default function SettingsPage() {
-  return <PlaceholderPage titleKey="nav.settings" />;
+export default function SettingsRoute() {
+  return <SettingsPage />;
 }

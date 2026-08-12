@@ -11,6 +11,7 @@ import {
   resolveInitialUserPreferenceLocale,
   UserPreferencesValidationError,
 } from "../lib/user-preferences.ts";
+import { UserPreferencesSyncController } from "../lib/user-preferences-sync.ts";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
@@ -28,6 +29,194 @@ function expectValidationError(callback, code) {
       error instanceof UserPreferencesValidationError && error.code === code,
     `expected ${code}`,
   );
+}
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+
+  return { promise, resolve, reject };
+}
+
+async function settleAsyncWork() {
+  for (let index = 0; index < 8; index += 1) {
+    await Promise.resolve();
+  }
+}
+
+function preference(locale) {
+  return { locale };
+}
+
+async function testCanonicalPreferenceApplied() {
+  const applied = [];
+  const saves = [];
+  const controller = new UserPreferencesSyncController({
+    initialLocale: "en-US",
+    loadPreference: async () => preference("zh-CN"),
+    savePreference: async (userId, locale) => {
+      saves.push({ userId, locale });
+      return preference(locale);
+    },
+    applyLocalLocale: (locale) => applied.push(locale),
+  });
+
+  controller.setUser(USER_ID);
+  await settleAsyncWork();
+
+  assert.deepEqual(applied, ["zh-CN"]);
+  assert.deepEqual(saves, []);
+  assert.deepEqual(controller.getSnapshot(), {
+    userId: USER_ID,
+    isReady: true,
+    status: "idle",
+    error: null,
+  });
+}
+
+async function testMissingRowBootstrapsOnce() {
+  const loads = [];
+  const saves = [];
+  const controller = new UserPreferencesSyncController({
+    initialLocale: "zh-CN",
+    loadPreference: async (userId) => {
+      loads.push(userId);
+      return null;
+    },
+    savePreference: async (userId, locale) => {
+      saves.push({ userId, locale });
+      return preference(locale);
+    },
+    applyLocalLocale: () => undefined,
+  });
+
+  controller.setUser(USER_ID);
+  controller.setUser(USER_ID);
+  await settleAsyncWork();
+  controller.setUser(USER_ID);
+  await settleAsyncWork();
+
+  assert.deepEqual(loads, [USER_ID]);
+  assert.deepEqual(saves, [{ userId: USER_ID, locale: "zh-CN" }]);
+  assert.equal(controller.getSnapshot().status, "idle");
+}
+
+async function testManualChangeWinsOverStaleLoad() {
+  const pendingLoad = deferred();
+  const applied = [];
+  const saves = [];
+  const controller = new UserPreferencesSyncController({
+    initialLocale: "en-US",
+    loadPreference: () => pendingLoad.promise,
+    savePreference: async (userId, locale) => {
+      saves.push({ userId, locale });
+      return preference(locale);
+    },
+    applyLocalLocale: (locale) => applied.push(locale),
+  });
+
+  controller.setUser(USER_ID);
+  assert.equal(controller.changeLocale("zh-CN"), true);
+  await settleAsyncWork();
+  pendingLoad.resolve(preference("en-US"));
+  await settleAsyncWork();
+
+  assert.deepEqual(applied, ["zh-CN"]);
+  assert.deepEqual(saves, [{ userId: USER_ID, locale: "zh-CN" }]);
+  assert.equal(controller.getSnapshot().status, "synced");
+}
+
+async function testSameLocaleDoesNotPersistAgain() {
+  const saves = [];
+  const controller = new UserPreferencesSyncController({
+    initialLocale: "en-US",
+    loadPreference: async () => preference("en-US"),
+    savePreference: async (userId, locale) => {
+      saves.push({ userId, locale });
+      return preference(locale);
+    },
+    applyLocalLocale: () => undefined,
+  });
+
+  controller.setUser(USER_ID);
+  await settleAsyncWork();
+  assert.equal(controller.changeLocale("zh-CN"), true);
+  assert.equal(controller.changeLocale("zh-CN"), false);
+  await settleAsyncWork();
+
+  assert.deepEqual(saves, [{ userId: USER_ID, locale: "zh-CN" }]);
+}
+
+async function testSaveFailurePreservesLocalLocale() {
+  const applied = [];
+  let shouldFail = true;
+  const saves = [];
+  const controller = new UserPreferencesSyncController({
+    initialLocale: "en-US",
+    loadPreference: async () => preference("en-US"),
+    savePreference: async (userId, locale) => {
+      saves.push({ userId, locale });
+      if (shouldFail) throw new Error("offline");
+      return preference(locale);
+    },
+    applyLocalLocale: (locale) => applied.push(locale),
+  });
+
+  controller.setUser(USER_ID);
+  await settleAsyncWork();
+  assert.equal(controller.changeLocale("zh-CN"), true);
+  await settleAsyncWork();
+
+  assert.equal(applied.at(-1), "zh-CN");
+  assert.equal(controller.getSnapshot().error, "save");
+
+  shouldFail = false;
+  assert.equal(controller.retry(), true);
+  await settleAsyncWork();
+  assert.deepEqual(saves, [
+    { userId: USER_ID, locale: "zh-CN" },
+    { userId: USER_ID, locale: "zh-CN" },
+  ]);
+  assert.equal(controller.getSnapshot().status, "synced");
+}
+
+async function testAuthTransitionIgnoresOldUserWork() {
+  const firstUserLoad = deferred();
+  const applied = [];
+  const loads = [];
+  const controller = new UserPreferencesSyncController({
+    initialLocale: "en-US",
+    loadPreference: (userId) => {
+      loads.push(userId);
+      return userId === USER_ID
+        ? firstUserLoad.promise
+        : Promise.resolve(preference("zh-CN"));
+    },
+    savePreference: async (_userId, locale) => preference(locale),
+    applyLocalLocale: (locale) => applied.push(locale),
+  });
+
+  controller.setUser(USER_ID);
+  controller.setUser(OTHER_USER_ID);
+  await settleAsyncWork();
+  firstUserLoad.resolve(preference("en-US"));
+  await settleAsyncWork();
+
+  assert.deepEqual(loads, [USER_ID, OTHER_USER_ID]);
+  assert.deepEqual(applied, ["zh-CN"]);
+  assert.equal(controller.getSnapshot().userId, OTHER_USER_ID);
+
+  controller.setUser(null);
+  assert.deepEqual(controller.getSnapshot(), {
+    userId: null,
+    isReady: true,
+    status: "idle",
+    error: null,
+  });
 }
 
 assert.equal(DEFAULT_USER_PREFERENCE_LOCALE, "en-US");
@@ -154,8 +343,8 @@ const dataAccess = readFileSync(
   "utf8",
 );
 const getFunction = dataAccess.slice(
-  dataAccess.indexOf("export async function getUserPreferences"),
-  dataAccess.indexOf("export async function upsertUserPreferences"),
+  dataAccess.indexOf("export async function getUserPreferencesForUser"),
+  dataAccess.indexOf("export async function upsertUserPreferencesForUser"),
 );
 assert.match(getFunction, /\.eq\("user_id", userId\)[\s\S]*?\.maybeSingle\(\)/);
 assert.match(getFunction, /if \(data === null\) return null;/);
@@ -163,4 +352,11 @@ assert.doesNotMatch(getFunction, /\.upsert\(/);
 assert.match(dataAccess, /\.upsert\([\s\S]*?\{ onConflict: "user_id" \}/);
 assert.doesNotMatch(dataAccess, /service[_-]?role|user_metadata/i);
 
-console.log("Settings foundation self-check passed.");
+await testCanonicalPreferenceApplied();
+await testMissingRowBootstrapsOnce();
+await testManualChangeWinsOverStaleLoad();
+await testSameLocaleDoesNotPersistAgain();
+await testSaveFailurePreservesLocalLocale();
+await testAuthTransitionIgnoresOldUserWork();
+
+console.log("Settings synchronization self-check passed.");

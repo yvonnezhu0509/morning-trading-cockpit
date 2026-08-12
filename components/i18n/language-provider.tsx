@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   getLocaleConfig,
   isLocale,
@@ -19,7 +26,8 @@ import {
 type LanguageContextValue = {
   locale: Locale;
   dictionary: Dictionary;
-  setLocale: (locale: Locale) => void;
+  isLocaleReady: boolean;
+  setLocaleLocally: (locale: Locale) => void;
   t: (key: TranslationKey, values?: TranslationValues) => string;
 };
 
@@ -35,9 +43,12 @@ export function LanguageProvider({
   children: React.ReactNode;
 }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const [isLocaleReady, setIsLocaleReady] = useState(!useStorageFallback);
+  const localeWriteVersionRef = useRef(0);
   const dictionary = useMemo(() => getDictionary(locale), [locale]);
 
-  const setLocale = useCallback((nextLocale: Locale) => {
+  const setLocaleLocally = useCallback((nextLocale: Locale) => {
+    localeWriteVersionRef.current += 1;
     setLocaleState(nextLocale);
     document.documentElement.lang = getLocaleConfig(nextLocale).htmlLang;
     document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(nextLocale)}; Path=/; Max-Age=31536000; SameSite=Lax`;
@@ -55,14 +66,23 @@ export function LanguageProvider({
     }
 
     let fallbackTimer: number | undefined;
+    const writeVersion = localeWriteVersionRef.current;
 
     try {
       const storedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-      if (isLocale(storedLocale) && storedLocale !== initialLocale) {
-        fallbackTimer = window.setTimeout(() => setLocale(storedLocale), 0);
-      }
+      fallbackTimer = window.setTimeout(() => {
+        if (
+          writeVersion === localeWriteVersionRef.current &&
+          isLocale(storedLocale) &&
+          storedLocale !== initialLocale
+        ) {
+          setLocaleLocally(storedLocale);
+        }
+        setIsLocaleReady(true);
+      }, 0);
     } catch {
       // The SSR locale remains authoritative when storage is unavailable.
+      fallbackTimer = window.setTimeout(() => setIsLocaleReady(true), 0);
     }
 
     return () => {
@@ -70,7 +90,7 @@ export function LanguageProvider({
         window.clearTimeout(fallbackTimer);
       }
     };
-  }, [initialLocale, setLocale, useStorageFallback]);
+  }, [initialLocale, setLocaleLocally, useStorageFallback]);
 
   const t = useCallback(
     (key: TranslationKey, values?: TranslationValues) =>
@@ -79,8 +99,8 @@ export function LanguageProvider({
   );
 
   const value = useMemo(
-    () => ({ locale, dictionary, setLocale, t }),
-    [dictionary, locale, setLocale, t],
+    () => ({ locale, dictionary, isLocaleReady, setLocaleLocally, t }),
+    [dictionary, isLocaleReady, locale, setLocaleLocally, t],
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;

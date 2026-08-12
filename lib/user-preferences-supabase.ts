@@ -82,8 +82,10 @@ async function getAuthenticatedClient() {
   return { supabase, userId: data.user.id };
 }
 
-export async function getUserPreferences(): Promise<UserPreferences | null> {
-  const { supabase, userId } = await getAuthenticatedClient();
+export async function getUserPreferencesForUser(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+): Promise<UserPreferences | null> {
   const { data, error } = await supabase
     .from("user_preferences")
     .select(USER_PREFERENCES_COLUMNS)
@@ -96,7 +98,9 @@ export async function getUserPreferences(): Promise<UserPreferences | null> {
   return mapReturnedRow(data, userId);
 }
 
-export async function upsertUserPreferences(
+export async function upsertUserPreferencesForUser(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
   input: UserPreferencesUpsertInput,
 ): Promise<UserPreferences> {
   let normalized: UserPreferencesUpsertInput;
@@ -109,7 +113,6 @@ export async function upsertUserPreferences(
     throw error;
   }
 
-  const { supabase, userId } = await getAuthenticatedClient();
   const { data, error } = await supabase
     .from("user_preferences")
     .upsert(
@@ -124,4 +127,16 @@ export async function upsertUserPreferences(
 
   if (error) throwDatabaseError(error, "UPDATE_FAILED");
   return mapReturnedRow(data, userId);
+}
+
+export async function getUserPreferences(): Promise<UserPreferences | null> {
+  const { supabase, userId } = await getAuthenticatedClient();
+  return getUserPreferencesForUser(supabase, userId);
+}
+
+export async function upsertUserPreferences(
+  input: UserPreferencesUpsertInput,
+): Promise<UserPreferences> {
+  const { supabase, userId } = await getAuthenticatedClient();
+  return upsertUserPreferencesForUser(supabase, userId, input);
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { AppShell } from "@/components/app-shell";
 import { LanguageProvider } from "@/components/i18n/language-provider";
+import { UserPreferencesProvider } from "@/components/preferences/user-preferences-provider";
 import {
   DEFAULT_LOCALE,
   getLocaleConfig,
@@ -31,7 +32,9 @@ export default async function RootLayout({
           initialLocale={initialLocale}
           useStorageFallback={cookieLocale === undefined}
         >
-          <AppShell>{children}</AppShell>
+          <UserPreferencesProvider>
+            <AppShell>{children}</AppShell>
+          </UserPreferencesProvider>
         </LanguageProvider>
       </body>
     </html>

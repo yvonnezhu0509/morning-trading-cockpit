@@ -1,11 +1,24 @@
 "use client";
 
 import { Languages } from "lucide-react";
+import { useOptionalUserPreferences } from "@/hooks/use-user-preferences";
 import { localeRegistry, type Locale } from "@/i18n/config";
 import { useTranslation } from "@/hooks/use-translation";
 
 export function LanguageSelector({ collapsed = false }: { collapsed?: boolean }) {
-  const { locale, setLocale, t } = useTranslation();
+  const { locale, setLocaleLocally, t } = useTranslation();
+  const preferences = useOptionalUserPreferences();
+
+  const handleLocaleChange = (nextLocale: Locale) => {
+    if (preferences) {
+      preferences.changeLocale(nextLocale);
+      return;
+    }
+
+    if (nextLocale !== locale) {
+      setLocaleLocally(nextLocale);
+    }
+  };
 
   return (
     <label
@@ -17,7 +30,7 @@ export function LanguageSelector({ collapsed = false }: { collapsed?: boolean })
       <span className="sr-only">{t("language.label")}</span>
       <select
         value={locale}
-        onChange={(event) => setLocale(event.target.value as Locale)}
+        onChange={(event) => handleLocaleChange(event.target.value as Locale)}
         aria-label={t("language.label")}
         className={`h-full cursor-pointer appearance-none bg-transparent pl-2 pr-7 text-xs font-medium outline-none ${
           collapsed

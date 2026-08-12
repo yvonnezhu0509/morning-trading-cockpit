@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { LanguageSelector } from "@/components/i18n/language-selector";
+import { useUserPreferences } from "@/hooks/use-user-preferences";
 import { useTranslation } from "@/hooks/use-translation";
 import type { TranslationKey } from "@/i18n/get-dictionary";
 
@@ -33,6 +34,7 @@ const navigation = [
 export function SidebarNav() {
   const pathname = usePathname();
   const { t } = useTranslation();
+  const { user } = useUserPreferences();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-20 flex w-[72px] flex-col border-r border-slate-200 bg-white md:w-60">
@@ -86,7 +88,9 @@ export function SidebarNav() {
             <UserRound aria-hidden="true" className="size-[18px]" strokeWidth={1.75} />
           </span>
           <div className="hidden min-w-0 md:block">
-            <p className="truncate text-sm font-medium text-slate-900">Yvonne</p>
+            <p className="truncate text-sm font-medium text-slate-900">
+              {user?.email ?? t("nav.account")}
+            </p>
             <p className="mt-0.5 truncate text-xs text-slate-500">{t("nav.personalWorkspace")}</p>
           </div>
         </div>
