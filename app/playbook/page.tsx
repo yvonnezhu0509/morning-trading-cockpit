@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { PlaybookPage as PlaybookWorkspace } from "@/components/playbook/playbook-page";
 
 export default function PlaybookPage() {
-  return <PlaceholderPage titleKey="nav.playbook" />;
+  return <PlaybookWorkspace />;
 }
