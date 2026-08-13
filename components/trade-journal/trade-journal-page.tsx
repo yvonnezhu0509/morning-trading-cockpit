@@ -14,6 +14,7 @@ import { useTranslation } from "@/hooks/use-translation";
 import type { TranslationKey, TranslationValues } from "@/i18n/get-dictionary";
 import { ERROR_TRANSLATION_KEYS } from "@/lib/app-errors";
 import { calculateTradePerformance } from "@/lib/trade-journal";
+import { listPlaybooks } from "@/lib/playbook-supabase";
 import {
   createTradeJournalEntry,
   deleteTradeJournalEntry,
@@ -26,6 +27,7 @@ import type {
   TradeJournalEntry,
   UpdateTradeJournalEntryInput,
 } from "@/types/trade-journal";
+import type { Playbook } from "@/types/playbook";
 
 type MessageDescriptor = {
   key: TranslationKey;
@@ -66,6 +68,8 @@ function removePendingId(current: Set<string>, id: string): Set<string> {
 export function TradeJournalPage({ initialTradeDate }: { initialTradeDate: string }) {
   const { locale, t } = useTranslation();
   const [entries, setEntries] = useState<TradeJournalEntry[]>([]);
+  const [playbooks, setPlaybooks] = useState<Playbook[]>([]);
+  const [playbooksUnavailable, setPlaybooksUnavailable] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<MessageDescriptor>();
   const [successMessage, setSuccessMessage] = useState<MessageDescriptor>();
@@ -84,14 +88,27 @@ export function TradeJournalPage({ initialTradeDate }: { initialTradeDate: strin
     setLoadError(undefined);
     setActionError(undefined);
 
-    try {
-      setEntries(await listTradeJournalEntries());
-    } catch (error) {
-      setLoadError(getFriendlyError(error, "error.LOAD_FAILED"));
-    } finally {
-      loadingRef.current = false;
-      setIsLoading(false);
+    const [entriesResult, playbooksResult] = await Promise.allSettled([
+      listTradeJournalEntries(),
+      listPlaybooks(),
+    ]);
+
+    if (entriesResult.status === "fulfilled") {
+      setEntries(entriesResult.value);
+    } else {
+      setLoadError(getFriendlyError(entriesResult.reason, "error.LOAD_FAILED"));
     }
+
+    if (playbooksResult.status === "fulfilled") {
+      setPlaybooks(playbooksResult.value);
+      setPlaybooksUnavailable(false);
+    } else {
+      setPlaybooks([]);
+      setPlaybooksUnavailable(true);
+    }
+
+    loadingRef.current = false;
+    setIsLoading(false);
   }, []);
 
   useEffect(() => {
@@ -356,6 +373,8 @@ export function TradeJournalPage({ initialTradeDate }: { initialTradeDate: strin
                 mode={formState.mode}
                 initialTradeDate={initialTradeDate}
                 initialEntry={formState.mode === "edit" ? formState.entry : undefined}
+                playbooks={playbooks}
+                playbooksUnavailable={playbooksUnavailable}
                 isSubmitting={isSubmitting}
                 onSubmit={handleSubmit}
                 onCancel={() => setFormState(undefined)}
@@ -376,6 +395,7 @@ export function TradeJournalPage({ initialTradeDate }: { initialTradeDate: strin
             ) : (
               <TradeJournalList
                 entries={entries}
+                playbooks={playbooks}
                 deletingIds={deletingIds}
                 savingId={
                   isSubmitting && formState?.mode === "edit"

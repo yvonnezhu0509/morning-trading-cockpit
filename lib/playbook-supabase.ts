@@ -26,6 +26,7 @@ import type {
 const PLAYBOOK_COLUMNS =
   "id,user_id,name,category,direction,active,description,market_conditions,entry_criteria,invalidation_conditions,management_rules,risk_rules,mistakes_to_avoid,created_at,updated_at";
 const PLAYBOOK_USER_NAME_INDEX = "playbooks_user_normalized_name_unique_idx";
+const PLAYBOOK_JOURNAL_FK = "trade_journal_entries_user_playbook_fkey";
 
 export type PlaybookErrorCode =
   | AppErrorCode
@@ -212,12 +213,20 @@ function isDuplicateNameError(error: SupabaseQueryError | null): boolean {
   );
 }
 
+function isPlaybookInUseError(error: SupabaseQueryError | null): boolean {
+  if (String(error?.code ?? "").trim() !== "23503") return false;
+  return getQueryErrorText(error).includes(PLAYBOOK_JOURNAL_FK);
+}
+
 function throwDatabaseError(
   error: SupabaseQueryError | null,
   operationCode: AppErrorCode,
 ): never {
   if (isDuplicateNameError(error)) {
     throw new PlaybookError("DUPLICATE_PLAYBOOK_NAME");
+  }
+  if (isPlaybookInUseError(error)) {
+    throw new PlaybookError("PLAYBOOK_IN_USE");
   }
   if (String(error?.code ?? "").trim() === "42501") {
     throw new PlaybookError("AUTH_REQUIRED");

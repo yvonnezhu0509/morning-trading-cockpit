@@ -8,6 +8,10 @@ import {
 } from "@/lib/trade-journal";
 import { createClient } from "@/lib/supabase/client";
 import { isQueryNetworkError, type AppErrorCode } from "@/lib/app-errors";
+import {
+  isValidPlaybookId,
+  parseTradeJournalPlaybookSnapshot,
+} from "@/lib/trade-journal-playbook";
 import type {
   CreateTradeJournalEntryInput,
   TradeDirection,
@@ -16,7 +20,7 @@ import type {
 } from "@/types/trade-journal";
 
 const TRADE_JOURNAL_COLUMNS =
-  "id,user_id,trade_date,ticker,direction,entry_price,quantity,exit_date,exit_price,thesis,entry_reason,exit_reason,what_went_well,what_went_wrong,lesson,created_at,updated_at";
+  "id,user_id,trade_date,ticker,direction,entry_price,quantity,exit_date,exit_price,playbook_id,playbook_snapshot,thesis,entry_reason,exit_reason,what_went_well,what_went_wrong,lesson,created_at,updated_at";
 
 type TradeJournalRow = {
   id: string;
@@ -28,6 +32,8 @@ type TradeJournalRow = {
   quantity: number;
   exit_date: string | null;
   exit_price: number | null;
+  playbook_id: string | null;
+  playbook_snapshot: unknown;
   thesis: string | null;
   entry_reason: string | null;
   exit_reason: string | null;
@@ -46,6 +52,7 @@ type TradeJournalMutablePayload = {
   quantity: number;
   exit_date: string | null;
   exit_price: number | null;
+  playbook_id: string | null;
   thesis: string | null;
   entry_reason: string | null;
   exit_reason: string | null;
@@ -95,6 +102,13 @@ function isTradeJournalRow(value: unknown): value is TradeJournalRow {
   const row = value as Partial<Record<keyof TradeJournalRow, unknown>>;
   const hasExitDate = row.exit_date !== null;
   const hasExitPrice = row.exit_price !== null;
+  const snapshot = parseTradeJournalPlaybookSnapshot(
+    row.playbook_snapshot,
+    typeof row.playbook_id === "string" || row.playbook_id === null
+      ? row.playbook_id
+      : undefined,
+  );
+  const hasPlaybookId = row.playbook_id !== null;
 
   return (
     typeof row.id === "string" &&
@@ -110,6 +124,9 @@ function isTradeJournalRow(value: unknown): value is TradeJournalRow {
     (row.exit_price === null || isPositiveFiniteNumber(row.exit_price)) &&
     hasExitDate === hasExitPrice &&
     (row.exit_date === null || row.exit_date >= row.trade_date) &&
+    (row.playbook_id === null || isValidPlaybookId(row.playbook_id)) &&
+    hasPlaybookId === (snapshot !== null) &&
+    (row.playbook_id === null || snapshot?.playbookId === row.playbook_id) &&
     isNullableText(row.thesis) &&
     isNullableText(row.entry_reason) &&
     isNullableText(row.exit_reason) &&
@@ -122,6 +139,11 @@ function isTradeJournalRow(value: unknown): value is TradeJournalRow {
 }
 
 function mapTradeJournalRow(row: TradeJournalRow): TradeJournalEntry {
+  const playbookSnapshot = parseTradeJournalPlaybookSnapshot(
+    row.playbook_snapshot,
+    row.playbook_id,
+  );
+
   return {
     id: row.id,
     tradeDate: row.trade_date,
@@ -131,6 +153,8 @@ function mapTradeJournalRow(row: TradeJournalRow): TradeJournalEntry {
     quantity: row.quantity,
     exitDate: row.exit_date,
     exitPrice: row.exit_price,
+    playbookId: row.playbook_id,
+    playbookSnapshot,
     thesis: row.thesis,
     entryReason: row.entry_reason,
     exitReason: row.exit_reason,
@@ -172,6 +196,7 @@ function mapInputToPayload(
       quantity: normalized.quantity,
       exit_date: normalized.exitDate,
       exit_price: normalized.exitPrice,
+      playbook_id: normalized.playbookId,
       thesis: normalized.thesis,
       entry_reason: normalized.entryReason,
       exit_reason: normalized.exitReason,
@@ -196,7 +221,14 @@ function throwDatabaseError(
   error: SupabaseQueryError | null,
   operationCode: AppErrorCode,
 ): never {
-  if (String(error?.code ?? "").trim() === "42501") {
+  const code = String(error?.code ?? "").trim();
+  const message = String(error?.message ?? "").trim();
+
+  if (code === "P0001" && message.includes("PLAYBOOK_LINK_INVALID")) {
+    throw new TradeJournalError("INVALID_PLAYBOOK_LINK");
+  }
+
+  if (code === "42501") {
     throw new TradeJournalError("AUTH_REQUIRED");
   }
 

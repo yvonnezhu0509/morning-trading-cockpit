@@ -17,10 +17,13 @@ export type TradeJournalValidationErrorCode =
   | "INCOMPLETE_EXIT"
   | "INVALID_EXIT_DATE"
   | "INVALID_EXIT_PRICE"
-  | "EXIT_BEFORE_TRADE_DATE";
+  | "EXIT_BEFORE_TRADE_DATE"
+  | "INVALID_PLAYBOOK_ID";
 
 const tradeDirections = new Set<string>(["long", "short"]);
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const PLAYBOOK_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export class TradeJournalValidationError extends Error {
   readonly code: TradeJournalValidationErrorCode;
@@ -47,6 +50,11 @@ export function isTradeDirection(value: unknown): value is TradeDirection {
 export function normalizeOptionalTradeText(
   value: string | null | undefined,
 ): string | null {
+  const normalized = value?.trim() ?? "";
+  return normalized || null;
+}
+
+function normalizePlaybookId(value: string | null | undefined): string | null {
   const normalized = value?.trim() ?? "";
   return normalized || null;
 }
@@ -87,6 +95,11 @@ export function validateTradeJournalInput(input: TradeJournalEntryInput): void {
 
   if (!isPositiveFiniteNumber(input.quantity)) {
     throwValidationError("INVALID_QUANTITY");
+  }
+
+  const playbookId = normalizePlaybookId(input.playbookId);
+  if (playbookId !== null && !PLAYBOOK_ID_PATTERN.test(playbookId)) {
+    throwValidationError("INVALID_PLAYBOOK_ID");
   }
 
   const hasExitDate = input.exitDate !== null;
@@ -131,6 +144,7 @@ export function normalizeTradeJournalInput(
     whatWentWell: normalizeOptionalTradeText(input.whatWentWell),
     whatWentWrong: normalizeOptionalTradeText(input.whatWentWrong),
     lesson: normalizeOptionalTradeText(input.lesson),
+    playbookId: normalizePlaybookId(input.playbookId),
   };
 }
 

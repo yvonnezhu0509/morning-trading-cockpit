@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LoaderCircle, Plus, Save, X } from "lucide-react";
+import Link from "next/link";
 import { useTranslation } from "@/hooks/use-translation";
 import type { TranslationKey } from "@/i18n/get-dictionary";
 import { ERROR_TRANSLATION_KEYS, type AppErrorCode } from "@/lib/app-errors";
@@ -12,6 +13,8 @@ import {
   TradeJournalValidationError,
   type TradeJournalValidationErrorCode,
 } from "@/lib/trade-journal";
+import { getTradeJournalPlaybookOptions } from "@/lib/trade-journal-playbook";
+import type { Playbook } from "@/types/playbook";
 import type {
   CreateTradeJournalEntryInput,
   TradeDirection,
@@ -28,6 +31,8 @@ type TradeEntryFormProps = {
   mode: "create" | "edit";
   initialTradeDate: string;
   initialEntry?: TradeJournalEntry;
+  playbooks: readonly Playbook[];
+  playbooksUnavailable: boolean;
   isSubmitting: boolean;
   onSubmit: (
     input: CreateTradeJournalEntryInput | UpdateTradeJournalEntryInput,
@@ -44,6 +49,7 @@ type FormValues = {
   quantity: string;
   exitDate: string;
   exitPrice: string;
+  playbookId: string;
   thesis: string;
   entryReason: string;
   exitReason: string;
@@ -89,6 +95,7 @@ function getInitialValues(
       quantity: "",
       exitDate: "",
       exitPrice: "",
+      playbookId: "",
       thesis: "",
       entryReason: "",
       exitReason: "",
@@ -107,6 +114,7 @@ function getInitialValues(
     quantity: String(entry.quantity),
     exitDate: entry.exitDate ?? "",
     exitPrice: entry.exitPrice === null ? "" : String(entry.exitPrice),
+    playbookId: entry.playbookId ?? "",
     thesis: entry.thesis ?? "",
     entryReason: entry.entryReason ?? "",
     exitReason: entry.exitReason ?? "",
@@ -140,6 +148,7 @@ function validationErrorToFields(
     case "EXIT_BEFORE_TRADE_DATE":
       return { exitDate: "tradeJournal.validation.exitBeforeTrade" };
     case "INVALID_DIRECTION":
+    case "INVALID_PLAYBOOK_ID":
       return {};
   }
 }
@@ -154,6 +163,8 @@ export function TradeEntryForm({
   mode,
   initialTradeDate,
   initialEntry,
+  playbooks,
+  playbooksUnavailable,
   isSubmitting,
   onSubmit,
   onCancel,
@@ -164,6 +175,10 @@ export function TradeEntryForm({
   );
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitErrorCode, setSubmitErrorCode] = useState<AppErrorCode>();
+  const playbookOptions = getTradeJournalPlaybookOptions(
+    playbooks,
+    initialEntry?.playbookSnapshot,
+  );
 
   const updateValue = <Key extends keyof FormValues>(
     key: Key,
@@ -247,6 +262,7 @@ export function TradeEntryForm({
         quantity: Number(values.quantity),
         exitDate: values.status === "closed" ? values.exitDate : null,
         exitPrice: values.status === "closed" ? Number(values.exitPrice) : null,
+        playbookId: values.playbookId || null,
         thesis: values.thesis,
         entryReason: values.entryReason,
         exitReason: values.exitReason,
@@ -426,6 +442,60 @@ export function TradeEntryForm({
                 />
                 {fieldError("entryPrice")}
               </div>
+            </div>
+
+            <div className="mt-5 max-w-xl">
+              <label
+                htmlFor="trade-journal-playbook"
+                className="text-sm font-medium text-slate-800"
+              >
+                {t("tradeJournal.field.playbook")}
+              </label>
+              <select
+                id="trade-journal-playbook"
+                name="playbookId"
+                value={values.playbookId}
+                onChange={(event) => updateValue("playbookId", event.target.value)}
+                className={inputClassName}
+              >
+                <option value="">{t("tradeJournal.playbook.none")}</option>
+                {playbookOptions.map((option) => {
+                  const context = [
+                    option.category,
+                    t(`playbook.direction.${option.direction}`),
+                    option.status === "archived"
+                      ? t("tradeJournal.playbook.archived")
+                      : option.status === "historical"
+                        ? t("tradeJournal.playbook.historical")
+                        : null,
+                  ].filter(Boolean).join(" · ");
+
+                  return (
+                    <option key={option.id} value={option.id}>
+                      {option.name} · {context}
+                    </option>
+                  );
+                })}
+              </select>
+              {playbooksUnavailable ? (
+                <p className="mt-1.5 text-xs leading-5 text-amber-700">
+                  {t("tradeJournal.playbook.unavailable")}
+                </p>
+              ) : playbookOptions.length === 0 ? (
+                <p className="mt-1.5 text-xs leading-5 text-slate-500">
+                  {t("tradeJournal.playbook.noActive")} {" "}
+                  <Link
+                    href="/playbook"
+                    className="font-medium text-teal-700 hover:text-teal-800"
+                  >
+                    {t("tradeJournal.playbook.manage")}
+                  </Link>
+                </p>
+              ) : (
+                <p className="mt-1.5 text-xs leading-5 text-slate-400">
+                  {t("tradeJournal.playbook.help")}
+                </p>
+              )}
             </div>
           </fieldset>
 

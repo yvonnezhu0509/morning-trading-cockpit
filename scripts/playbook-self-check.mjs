@@ -133,4 +133,26 @@ assert.match(
 );
 assert.match(migration, /\(select auth\.uid\(\)\) = user_id/i);
 
-console.log("Playbook foundation self-check passed.");
+const linkageMigrations = readdirSync(migrationDirectory).filter((file) =>
+  /_link_trade_journal_playbooks\.sql$/.test(file),
+);
+assert.equal(linkageMigrations.length, 1, "expected one Journal/Playbook linkage migration");
+const linkageMigration = readFileSync(
+  join(migrationDirectory, linkageMigrations[0]),
+  "utf8",
+);
+assert.match(
+  linkageMigration,
+  /constraint playbooks_user_id_id_unique unique \(user_id, id\)/i,
+);
+assert.match(linkageMigration, /on delete restrict/i);
+
+const clientSource = readFileSync(
+  join(scriptDirectory, "..", "lib", "playbook-supabase.ts"),
+  "utf8",
+);
+assert.match(clientSource, /trade_journal_entries_user_playbook_fkey/);
+assert.match(clientSource, /code[^\n]*23503/);
+assert.match(clientSource, /PlaybookError\("PLAYBOOK_IN_USE"\)/);
+
+console.log("Playbook linkage and foundation self-check passed.");

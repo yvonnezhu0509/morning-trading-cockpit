@@ -10,9 +10,11 @@ import type {
   TradeJournalEntry as TradeJournalEntryType,
   TradeStatus,
 } from "@/types/trade-journal";
+import type { Playbook } from "@/types/playbook";
 
 type TradeJournalListProps = {
   entries: TradeJournalEntryType[];
+  playbooks: readonly Playbook[];
   deletingIds: ReadonlySet<string>;
   savingId?: string;
   onEdit: (entry: TradeJournalEntryType) => void;
@@ -27,6 +29,7 @@ const filterClassName =
 
 export function TradeJournalList({
   entries,
+  playbooks,
   deletingIds,
   savingId,
   onEdit,
@@ -37,6 +40,10 @@ export function TradeJournalList({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("all");
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const playbookById = useMemo(
+    () => new Map(playbooks.map((playbook) => [playbook.id, playbook])),
+    [playbooks],
+  );
 
   const filteredEntries = useMemo(() => {
     const query = normalizeTradeTicker(search);
@@ -79,6 +86,9 @@ export function TradeJournalList({
     <TradeJournalEntry
       key={`${variant}-${entry.id}`}
       entry={entry}
+      linkedPlaybook={
+        entry.playbookId ? playbookById.get(entry.playbookId) : undefined
+      }
       variant={variant}
       isExpanded={expandedIds.has(entry.id)}
       isDeleting={deletingIds.has(entry.id)}
@@ -184,16 +194,17 @@ export function TradeJournalList({
               <caption className="sr-only">{t("tradeJournal.list.caption")}</caption>
               <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-[0.05em] text-slate-500">
                 <tr>
-                  <th scope="col" className="w-[14%] px-4 py-3.5">{t("tradeJournal.field.date")}</th>
-                  <th scope="col" className="w-[8%] px-3 py-3.5">{t("tradeJournal.field.ticker")}</th>
-                  <th scope="col" className="w-[9%] px-3 py-3.5">{t("tradeJournal.field.direction")}</th>
-                  <th scope="col" className="w-[9%] px-3 py-3.5">{t("tradeJournal.field.status")}</th>
-                  <th scope="col" className="w-[11%] px-3 py-3.5">{t("tradeJournal.field.entry")}</th>
-                  <th scope="col" className="w-[11%] px-3 py-3.5">{t("tradeJournal.field.exit")}</th>
-                  <th scope="col" className="w-[8%] px-3 py-3.5">{t("tradeJournal.field.qty")}</th>
-                  <th scope="col" className="w-[11%] px-3 py-3.5">{t("tradeJournal.field.pnl")}</th>
-                  <th scope="col" className="w-[9%] px-3 py-3.5">{t("tradeJournal.field.return")}</th>
-                  <th scope="col" className="w-[10%] px-3 py-3.5 text-right">{t("tradeJournal.field.actions")}</th>
+                  <th scope="col" className="w-[12%] px-4 py-3.5">{t("tradeJournal.field.date")}</th>
+                  <th scope="col" className="w-[7%] px-3 py-3.5">{t("tradeJournal.field.ticker")}</th>
+                  <th scope="col" className="w-[8%] px-3 py-3.5">{t("tradeJournal.field.direction")}</th>
+                  <th scope="col" className="w-[8%] px-3 py-3.5">{t("tradeJournal.field.status")}</th>
+                  <th scope="col" className="w-[13%] px-3 py-3.5">{t("tradeJournal.field.playbook")}</th>
+                  <th scope="col" className="w-[10%] px-3 py-3.5">{t("tradeJournal.field.entry")}</th>
+                  <th scope="col" className="w-[10%] px-3 py-3.5">{t("tradeJournal.field.exit")}</th>
+                  <th scope="col" className="w-[7%] px-3 py-3.5">{t("tradeJournal.field.qty")}</th>
+                  <th scope="col" className="w-[9%] px-3 py-3.5">{t("tradeJournal.field.pnl")}</th>
+                  <th scope="col" className="w-[8%] px-3 py-3.5">{t("tradeJournal.field.return")}</th>
+                  <th scope="col" className="w-[8%] px-3 py-3.5 text-right">{t("tradeJournal.field.actions")}</th>
                 </tr>
               </thead>
               <tbody>{filteredEntries.map((entry) => renderEntry(entry, "desktop"))}</tbody>
