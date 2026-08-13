@@ -11,6 +11,7 @@ const protectedRoutes = [
   "/stock-detail",
   "/playbook",
   "/trade-journal",
+  "/performance",
   "/settings",
 ] as const;
 

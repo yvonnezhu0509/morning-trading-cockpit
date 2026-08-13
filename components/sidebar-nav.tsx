@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BookOpen,
   ChartNoAxesCombined,
+  ChartColumnIncreasing,
   ClipboardList,
   FileSearch,
   LayoutDashboard,
@@ -29,6 +30,7 @@ const navigation = [
   { nameKey: "nav.stockDetail", href: "/stock-detail", icon: FileSearch },
   { nameKey: "nav.playbook", href: "/playbook", icon: BookOpen },
   { nameKey: "nav.tradeJournal", href: "/trade-journal", icon: NotebookPen },
+  { nameKey: "nav.performance", href: "/performance", icon: ChartColumnIncreasing },
   { nameKey: "nav.settings", href: "/settings", icon: Settings },
 ] as const satisfies ReadonlyArray<{ nameKey: TranslationKey; href: string; icon: typeof LayoutDashboard }>;
 
