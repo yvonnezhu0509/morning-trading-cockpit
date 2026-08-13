@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Save, X } from "lucide-react";
 import { useTranslation } from "@/hooks/use-translation";
 import { ERROR_TRANSLATION_KEYS, type AppErrorCode } from "@/lib/app-errors";
@@ -24,6 +24,10 @@ type Props = {
 
 export function PremarketPlanItemEditor({ item, initialValues = item, aiApplied = false, frozen, onClose, onSave }: Props) {
   const { t } = useTranslation();
+  const dialogRef = useRef<HTMLElement>(null);
+  const firstEditableControlRef = useRef<HTMLSelectElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
   const [classification, setClassification] = useState(initialValues.classification);
   const [direction, setDirection] = useState(initialValues.direction);
   const [importance, setImportance] = useState(String(initialValues.importanceScore));
@@ -39,6 +43,57 @@ export function PremarketPlanItemEditor({ item, initialValues = item, aiApplied 
   const [isSaved, setIsSaved] = useState(false);
 
   const controlClass = "mt-2 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-50 disabled:text-slate-500";
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+
+    (frozen ? closeButtonRef.current : firstEditableControlRef.current)?.focus({ preventScroll: true });
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+
+      const focusableElements = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true");
+
+      if (focusableElements.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      const activeElement = document.activeElement;
+      const focusIsOutside = !(activeElement instanceof Node) || !dialog.contains(activeElement);
+
+      if (event.shiftKey && (activeElement === first || focusIsOutside)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (activeElement === last || focusIsOutside)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
+    };
+  }, [frozen]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,13 +127,13 @@ export function PremarketPlanItemEditor({ item, initialValues = item, aiApplied 
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/30 p-0 sm:items-center sm:p-5" role="presentation">
-      <section role="dialog" aria-modal="true" aria-labelledby="premarket-editor-title" className="max-h-[94vh] w-full max-w-4xl overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="premarket-editor-title" className="max-h-[94vh] w-full max-w-4xl overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 sm:px-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-teal-700">{item.ticker}</p>
             <h2 id="premarket-editor-title" className="mt-1 text-lg font-semibold text-slate-950">{t("premarket.editor.title", { ticker: item.ticker })}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label={t("premarket.editor.closeAria")} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><X className="size-5" aria-hidden="true" /></button>
+          <button ref={closeButtonRef} type="button" onClick={onClose} aria-label={t("premarket.editor.closeAria")} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><X className="size-5" aria-hidden="true" /></button>
         </header>
         <form onSubmit={handleSubmit} className="space-y-6 p-5 sm:p-6">
           {frozen ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{t("premarket.editor.frozenNotice")}</p> : null}
@@ -86,7 +141,7 @@ export function PremarketPlanItemEditor({ item, initialValues = item, aiApplied 
           <fieldset disabled={frozen || isSaving} className="space-y-6 disabled:opacity-80">
             <div className="grid gap-4 sm:grid-cols-3">
               <label className="text-sm font-medium text-slate-700">{t("premarket.table.classification")}
-                <select value={classification} onChange={(event) => setClassification(event.target.value as typeof classification)} className={controlClass}>
+                <select ref={firstEditableControlRef} value={classification} onChange={(event) => setClassification(event.target.value as typeof classification)} className={controlClass}>
                   {PREMARKET_CLASSIFICATIONS.map((value) => <option key={value} value={value}>{t(`premarket.classification.${value}`)}</option>)}
                 </select>
               </label>

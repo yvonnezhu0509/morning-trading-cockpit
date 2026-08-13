@@ -121,7 +121,7 @@ export function PerformancePage() {
         description={t("performance.description")}
       />
 
-      <main className="min-w-0 space-y-6 p-5 sm:p-8 lg:p-10">
+      <div className="min-w-0 space-y-6 p-5 sm:p-8 lg:p-10">
         {isLoading ? (
           <section
             aria-live="polite"
@@ -171,7 +171,7 @@ export function PerformancePage() {
             )}
           </>
         )}
-      </main>
+      </div>
     </>
   );
 }

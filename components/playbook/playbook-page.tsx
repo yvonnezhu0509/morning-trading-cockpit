@@ -291,7 +291,7 @@ export function PlaybookPage() {
         }
       />
 
-      <main className="min-w-0 space-y-6 p-5 sm:p-8 lg:p-10">
+      <div className="min-w-0 space-y-6 p-5 sm:p-8 lg:p-10">
         {notice ? (
           <div role="status" className="rounded-lg border border-teal-200 bg-white px-4 py-3 text-sm text-teal-800">
             {t(notice.key, notice.values)}
@@ -366,7 +366,7 @@ export function PlaybookPage() {
             )}
           </>
         )}
-      </main>
+      </div>
     </>
   );
 }

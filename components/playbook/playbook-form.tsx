@@ -266,7 +266,7 @@ export function PlaybookForm({
 
             <div className="grid gap-4 lg:grid-cols-2">
               <label className="text-sm font-medium text-slate-700">
-                {t("playbook.field.name")}
+                {t("playbook.field.name")} <span aria-hidden="true" className="text-teal-700">*</span>
                 <input
                   id="playbook-name"
                   type="text"
@@ -350,7 +350,7 @@ export function PlaybookForm({
             </div>
 
             <label className="block text-sm font-medium text-slate-700">
-              {t("playbook.field.description")}
+              {t("playbook.field.description")} <span aria-hidden="true" className="text-teal-700">*</span>
               <textarea
                 id="playbook-description"
                 value={values.description}

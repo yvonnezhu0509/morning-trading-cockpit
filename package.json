@@ -16,7 +16,9 @@
     "check:playbook": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/playbook-self-check.mjs",
     "check:performance-analytics": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/performance-analytics-self-check.mjs",
     "check:settings": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/settings-self-check.mjs",
-    "check:today-dashboard": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/today-dashboard-self-check.mjs"
+    "check:today": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/today-dashboard-self-check.mjs",
+    "check:today-dashboard": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/today-dashboard-self-check.mjs",
+    "check:v1-polish": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/v1-polish-self-check.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

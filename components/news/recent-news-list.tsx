@@ -15,6 +15,12 @@ import {
 import type { NewsAiBatchClientResult } from "@/lib/ai-news-analysis/batch-client";
 import type { AppErrorCode } from "@/lib/app-errors";
 import { isSafeNewsUrl } from "@/lib/news/news-normalization";
+import {
+  formatPacificNewsDateTime,
+  getNewsItemIdsForRequest,
+  getNewsResultForRequest,
+  type KeyedNewsPageResult,
+} from "@/lib/news/news-list-view";
 import { listRecentNewsItems, NewsClientError } from "@/lib/news/news-supabase-client";
 import type { NewsPageQuery, NewsPageResult, NewsPageSize } from "@/types/news";
 
@@ -53,8 +59,7 @@ export function RecentNewsList({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<NewsPageSize>(DEFAULT_PAGE_SIZE);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [result, setResult] = useState<NewsPageResult>(EMPTY_RESULT);
-  const [resolvedRequestKey, setResolvedRequestKey] = useState("");
+  const [keyedResult, setKeyedResult] = useState<KeyedNewsPageResult>();
   const [requestError, setRequestError] = useState<RequestError>();
   const [batchActivity, setBatchActivity] = useState<BatchActivity>();
   const [storedBatchUpdates, setStoredBatchUpdates] = useState<BatchUpdates>();
@@ -80,11 +85,16 @@ export function RecentNewsList({
     refreshKey,
     retryNonce,
   });
-  const isLoading = resolvedRequestKey !== requestKey;
+  const result = getNewsResultForRequest(keyedResult, requestKey) ?? {
+    ...EMPTY_RESULT,
+    page,
+    pageSize,
+  };
   const visibleError = requestError?.requestKey === requestKey ? requestError.code : undefined;
+  const isLoading = keyedResult?.requestKey !== requestKey && !visibleError;
 
   useEffect(() => {
-    if (resolvedRequestKey === requestKey) return;
+    if (keyedResult?.requestKey === requestKey || requestError?.requestKey === requestKey) return;
     const requestId = ++requestIdRef.current;
     const query: NewsPageQuery = {
       page,
@@ -99,9 +109,8 @@ export function RecentNewsList({
     void listRecentNewsItems(query)
       .then((nextResult) => {
         if (requestId !== requestIdRef.current) return;
-        setResult(nextResult);
+        setKeyedResult({ requestKey, result: nextResult });
         setRequestError(undefined);
-        setResolvedRequestKey(requestKey);
         if (shouldScroll) {
           window.requestAnimationFrame(() => {
             headingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -114,19 +123,15 @@ export function RecentNewsList({
           requestKey,
           code: error instanceof NewsClientError ? error.code : "NEWS_PAGINATION_FAILED",
         });
-        setResolvedRequestKey(requestKey);
       });
-  }, [onlyCurrentDate, page, pageSize, requestKey, resolvedRequestKey, sourceFilter, tickerFilter]);
+  }, [keyedResult?.requestKey, onlyCurrentDate, page, pageSize, requestError?.requestKey, requestKey, sourceFilter, tickerFilter]);
 
-  const dateFormatter = useMemo(
-    () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
+  const formatPublishedAt = useMemo(
+    () => (publishedAt: string) => formatPacificNewsDateTime(publishedAt, locale),
     [locale],
   );
   const hasFilters = Boolean(tickerInput || sourceInput || onlyCurrentDate);
-  const newsItemIds = useMemo(
-    () => result.items.map((item) => item.id),
-    [result.items],
-  );
+  const newsItemIds = getNewsItemIdsForRequest(keyedResult, requestKey);
   const batchPageIdentity = JSON.stringify({
     requestKey,
     tickerInput,
@@ -225,7 +230,7 @@ export function RecentNewsList({
             <article key={item.id} className="px-5 py-5 sm:px-6">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><span className="font-medium text-slate-700">{item.sourceName}</span><span aria-hidden="true">·</span><time dateTime={item.publishedAt}>{dateFormatter.format(new Date(item.publishedAt))}</time><span aria-hidden="true">·</span><span>Finnhub</span></div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><span className="font-medium text-slate-700">{item.sourceName}</span><span aria-hidden="true">·</span><time dateTime={item.publishedAt}>{formatPublishedAt(item.publishedAt)}</time><span aria-hidden="true">·</span><span>Finnhub</span></div>
                   <h3 className="mt-2 text-base font-semibold leading-6 text-slate-950">{item.title}</h3>
                   {item.summary ? <div className="mt-3"><p className="text-xs font-medium uppercase tracking-wide text-slate-400">{t("news.list.sourceSummary")}</p><p className="mt-1 line-clamp-3 text-sm leading-6 text-slate-600">{item.summary}</p></div> : null}
                   <div className="mt-3 flex flex-wrap gap-1.5" aria-label={t("news.filters.ticker")}>{item.tickers.map((value) => <StockTickerLink key={value} ticker={value} className="rounded-md bg-teal-50 px-2 py-1 text-xs font-medium text-teal-800" />)}</div>

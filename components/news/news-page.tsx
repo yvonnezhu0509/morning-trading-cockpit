@@ -10,9 +10,9 @@ export function NewsPage() {
   return (
     <>
       <PageHeader title={t("nav.news")} description={t("news.scan.description")} />
-      <main className="min-w-0 p-5 sm:p-8 lg:p-10">
+      <div className="min-w-0 p-5 sm:p-8 lg:p-10">
         <NewsScanPanel />
-      </main>
+      </div>
     </>
   );
 }

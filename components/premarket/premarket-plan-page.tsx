@@ -227,7 +227,7 @@ export function PremarketPlanPage({ initialPlanDate }: Props) {
   return (
     <>
       <PageHeader title={t("premarket.title")} description={t("premarket.description")} action={headerAction} />
-      <main className="min-w-0 space-y-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+      <div className="min-w-0 space-y-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
         {notice ? <p role="status" className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">{t(notice.key, notice.values)}</p> : null}
         {actionError ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{t(ERROR_TRANSLATION_KEYS[actionError])}</p> : null}
         {isLoading ? <div className="flex min-h-64 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm text-slate-500"><LoaderCircle className="mr-2 size-5 animate-spin text-teal-700" aria-hidden="true" />{t("premarket.loading")}</div> : loadError ? (
@@ -265,7 +265,7 @@ export function PremarketPlanPage({ initialPlanDate }: Props) {
             <PremarketPlanTable items={plan.items} onOpen={openItem} />
           </div>
         )}
-      </main>
+      </div>
       {editingItem && plan ? <PremarketPlanItemEditor key={`${editingItem.id}:${stockApplication?.ticker === editingItem.ticker ? stockApplication.revision : 0}`} item={editingItem} initialValues={stockApplication?.ticker === editingItem.ticker ? stockApplication.input : undefined} aiApplied={stockApplication?.ticker === editingItem.ticker} frozen={plan.status === "frozen"} onClose={() => setEditingItem(undefined)} onSave={saveItem} /> : null}
     </>
   );

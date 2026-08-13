@@ -14,12 +14,12 @@ export function SettingsPage() {
         title={t("settings.title")}
         description={t("settings.description")}
       />
-      <main className="min-w-0 p-5 sm:p-8 lg:p-10">
+      <div className="min-w-0 p-5 sm:p-8 lg:p-10">
         <div className="max-w-3xl space-y-6">
           <AccountSettingsSection />
           <LanguageSettingsSection />
         </div>
-      </main>
+      </div>
     </>
   );
 }

@@ -68,7 +68,7 @@ export function TodayDashboardView({
         action={headerAction}
       />
 
-      <main
+      <div
         data-today-pacific-date={pacificDate}
         className="min-w-0 space-y-5 p-5 sm:p-8 lg:p-10"
       >
@@ -86,7 +86,7 @@ export function TodayDashboardView({
           state={dashboard.recentNews}
           onRetry={dashboard.retryRecentNews}
         />
-      </main>
+      </div>
     </>
   );
 }
