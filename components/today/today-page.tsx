@@ -1,87 +1,92 @@
 "use client";
 
-import {
-  ArrowRight,
-  Bot,
-  CircleCheck,
-  ClipboardPenLine,
-  Inbox,
-  ListChecks,
-  Plus,
-  Sunrise,
-} from "lucide-react";
-import { MarketContextPanel } from "@/components/market-context/market-context-panel";
-import { NewsScanPanel } from "@/components/news/news-scan-panel";
+import Link from "next/link";
+import { useMemo, type ReactNode } from "react";
+import { CalendarDays, ClipboardPenLine, ListChecks } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { TodayAiNewsSummary } from "@/components/today/today-ai-news-summary";
+import { TodayMarketSnapshot } from "@/components/today/today-market-snapshot";
+import { TodayPlanSummary } from "@/components/today/today-plan-summary";
+import { TodayRecentNews } from "@/components/today/today-recent-news";
+import { useTodayDashboardData } from "@/hooks/use-today-dashboard-data";
 import { useTranslation } from "@/hooks/use-translation";
-import type { TranslationKey } from "@/i18n/get-dictionary";
+import { PACIFIC_TIME_ZONE } from "@/lib/pacific-date";
 
-const workflowSteps = [
-  { labelKey: "today.workflow.record", icon: ClipboardPenLine },
-  { labelKey: "today.workflow.collect", icon: Inbox },
-  { labelKey: "today.workflow.verify", icon: Bot },
-  { labelKey: "today.workflow.plan", icon: CircleCheck },
-] as const satisfies ReadonlyArray<{ labelKey: TranslationKey; icon: typeof ClipboardPenLine }>;
+export function TodayPage({ pacificDate }: { pacificDate: string }) {
+  const { locale } = useTranslation();
+  const dashboard = useTodayDashboardData({ todayDate: pacificDate, locale });
+  return <TodayDashboardView pacificDate={pacificDate} dashboard={dashboard} />;
+}
 
-export function TodayPage({ initialDate }: { initialDate: string }) {
-  const { t } = useTranslation();
+export function TodayDashboardView({
+  pacificDate,
+  dashboard,
+  marketSnapshot,
+}: {
+  pacificDate: string;
+  dashboard: ReturnType<typeof useTodayDashboardData>;
+  marketSnapshot?: ReactNode;
+}) {
+  const { locale, t } = useTranslation();
+  const formattedDate = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        dateStyle: "full",
+        timeZone: PACIFIC_TIME_ZONE,
+      }).format(new Date(`${pacificDate}T12:00:00.000Z`)),
+    [locale, pacificDate],
+  );
+
+  const headerAction = (
+    <div className="flex max-w-full flex-wrap items-center gap-2.5 sm:gap-3">
+      <span className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-slate-500">
+        <CalendarDays aria-hidden="true" className="size-4 text-slate-400" strokeWidth={1.8} />
+        {t("today.pacificDate", { date: formattedDate })}
+      </span>
+      <Link
+        href="/research-inbox"
+        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+      >
+        <ClipboardPenLine aria-hidden="true" className="size-4" strokeWidth={1.8} />
+        {t("today.addObservation")}
+      </Link>
+      <Link
+        href="/premarket-plan"
+        className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-teal-700 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800"
+      >
+        <ListChecks aria-hidden="true" className="size-4" strokeWidth={1.8} />
+        {t("today.openPlan")}
+      </Link>
+    </div>
+  );
 
   return (
     <>
-      <PageHeader title={t("today.title")} description={t("today.description")} />
+      <PageHeader
+        title={t("today.title")}
+        description={t("today.description")}
+        action={headerAction}
+      />
 
-      <section data-today-pacific-date={initialDate} aria-labelledby="welcome-heading" className="flex items-start gap-5 border-b border-slate-200 bg-white px-5 py-7 sm:px-8 sm:py-9 lg:px-10">
-        <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 sm:size-14">
-          <Sunrise aria-hidden="true" className="size-6 sm:size-7" strokeWidth={1.7} />
+      <main
+        data-today-pacific-date={pacificDate}
+        className="min-w-0 space-y-5 p-5 sm:p-8 lg:p-10"
+      >
+        {marketSnapshot ?? <TodayMarketSnapshot />}
+
+        <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(320px,5fr)]">
+          <TodayPlanSummary state={dashboard.plan} onRetry={dashboard.retryPlan} />
+          <TodayAiNewsSummary
+            state={dashboard.aiInsights}
+            onRetry={dashboard.retryAiInsights}
+          />
         </div>
-        <div>
-          <h2 id="welcome-heading" className="text-xl font-semibold tracking-[-0.02em] text-slate-950 sm:text-2xl">{t("today.welcomeTitle")}</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 sm:text-[15px]">{t("today.welcomeDescription")}</p>
-        </div>
-      </section>
 
-      <div className="space-y-6 p-5 sm:p-8 lg:p-10">
-        <MarketContextPanel />
-        <NewsScanPanel />
-
-        <section aria-label={t("today.entriesAria")} className="grid gap-5 xl:grid-cols-2">
-          <article className="flex min-h-64 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-            <div>
-              <div className="flex size-11 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><ClipboardPenLine aria-hidden="true" className="size-5" strokeWidth={1.8} /></div>
-              <h2 className="mt-6 text-xl font-semibold tracking-[-0.02em] text-slate-950">{t("today.personalObservationTitle")}</h2>
-              <p className="mt-3 max-w-md text-sm leading-6 text-slate-600">{t("today.personalObservationDescription")}</p>
-            </div>
-            <button type="button" className="mt-7 inline-flex w-fit items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-800">
-              <Plus aria-hidden="true" className="size-4" strokeWidth={2} />{t("today.addFirstObservation")}
-            </button>
-          </article>
-
-          <article className="flex min-h-64 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-            <div>
-              <div className="flex size-11 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><ListChecks aria-hidden="true" className="size-5" strokeWidth={1.8} /></div>
-              <h2 className="mt-6 text-xl font-semibold tracking-[-0.02em] text-slate-950">{t("today.planTitle")}</h2>
-              <p className="mt-3 max-w-md text-sm leading-6 text-slate-600">{t("today.planDescription")}</p>
-            </div>
-            <div className="mt-7 flex items-center gap-2 text-sm font-medium text-slate-400">{t("today.notGenerated")}<ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.8} /></div>
-          </article>
-        </section>
-
-        <section aria-labelledby="workflow-heading" className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-          <div className="flex items-baseline justify-between gap-4"><h2 id="workflow-heading" className="text-lg font-semibold tracking-[-0.01em] text-slate-950">{t("today.workflowTitle")}</h2><p className="hidden text-xs text-slate-400 sm:block">{t("today.workflowSubtitle")}</p></div>
-          <ol className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-            {workflowSteps.map((step, index) => {
-              const Icon = step.icon;
-              return (
-                <li key={step.labelKey} className="relative flex items-center gap-4 xl:block">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-teal-100 bg-teal-50 text-teal-700"><Icon aria-hidden="true" className="size-5" strokeWidth={1.8} /></div>
-                  <div className="xl:mt-4"><p className="text-xs font-medium uppercase tracking-[0.08em] text-slate-400">{t("common.step", { number: index + 1 })}</p><p className="mt-1 text-sm font-medium text-slate-800">{t(step.labelKey)}</p></div>
-                  {index < workflowSteps.length - 1 ? <div aria-hidden="true" className="absolute left-16 right-5 top-[22px] hidden h-px bg-slate-200 xl:block" /> : null}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      </div>
+        <TodayRecentNews
+          state={dashboard.recentNews}
+          onRetry={dashboard.retryRecentNews}
+        />
+      </main>
     </>
   );
 }

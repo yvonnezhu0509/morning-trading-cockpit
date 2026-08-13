@@ -142,8 +142,8 @@ function useTodayAiInsights(todayDate: string, locale: Locale) {
         if (topEvents === null) {
           setStored({
             requestKey,
-            data: null,
-            errorCode: "AI_NEWS_INSIGHTS_LOAD_FAILED",
+            data: { insights, topEvents: [] },
+            errorCode: null,
           });
           return;
         }

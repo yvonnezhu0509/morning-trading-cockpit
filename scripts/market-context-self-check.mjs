@@ -298,7 +298,13 @@ assert.match(clientSource, /method:\s*"GET"/);
 assert.match(clientSource, /\["finnhub", "fmp"\]/, "the standard client contract must accept both quote providers");
 assert.doesNotMatch(clientSource, /watchlist|premarket|method:\s*"POST"|\.insert\(|\.update\(/i);
 const todaySource = readFileSync(new URL("../components/today/today-page.tsx", import.meta.url), "utf8");
-assert.ok(todaySource.indexOf("<MarketContextPanel") < todaySource.indexOf("<NewsScanPanel"), "Today must show Market Context before news modules");
+assert.match(todaySource, /<TodayMarketSnapshot \/>/);
+assert.doesNotMatch(todaySource, /MarketContextPanel|NewsScanPanel/);
+assert.ok(
+  todaySource.indexOf("<TodayMarketSnapshot") <
+    todaySource.indexOf("<TodayAiNewsSummary"),
+  "Today must show its compact Market Snapshot before news modules",
+);
 const premarketPageSource = readFileSync(new URL("../components/premarket/premarket-plan-page.tsx", import.meta.url), "utf8");
 assert.ok(premarketPageSource.indexOf("<MarketContextPanel") < premarketPageSource.indexOf("<PremarketPlanOverview\n"), "Premarket Plan must show Market Context before the editable overview");
 const premarketAiMarketContextSource = readFileSync(new URL("../lib/premarket-ai/market-context.ts", import.meta.url), "utf8");

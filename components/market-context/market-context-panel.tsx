@@ -33,7 +33,7 @@ export function MarketContextPanel() {
   const assetsById = new Map(snapshot?.assets.map((asset) => [asset.assetId, asset]) ?? []);
 
   return (
-    <section aria-labelledby="market-context-title" aria-busy={isLoading} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 sm:p-6">
+    <section id="market-context" aria-labelledby="market-context-title" aria-busy={isLoading} className="scroll-mt-5 rounded-2xl border border-slate-200 bg-slate-50/60 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><Gauge className="size-5" aria-hidden="true" /></span>

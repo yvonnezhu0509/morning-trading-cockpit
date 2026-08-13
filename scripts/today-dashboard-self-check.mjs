@@ -123,17 +123,59 @@ assert.deepEqual(recentNews, recentBefore, "recent-news selection must not mutat
 const todayRouteSource = source("app/page.tsx");
 const todayPageSource = source("components/today/today-page.tsx");
 const todayHookSource = source("hooks/use-today-dashboard-data.ts");
+const todayMarketSource = source("components/today/today-market-snapshot.tsx");
+const todayPlanSource = source("components/today/today-plan-summary.tsx");
+const todayInsightsSource = source("components/today/today-ai-news-summary.tsx");
+const todayRecentNewsSource = source("components/today/today-recent-news.tsx");
+const todayComponentSources = [
+  todayPageSource,
+  todayMarketSource,
+  todayPlanSource,
+  todayInsightsSource,
+  todayRecentNewsSource,
+].join("\n");
 assert.match(todayRouteSource, /getPacificDate\(\)/);
-assert.match(todayRouteSource, /initialDate=\{getPacificDate\(\)\}/);
-assert.match(todayPageSource, /initialDate: string/);
+assert.match(todayRouteSource, /pacificDate=\{getPacificDate\(\)\}/);
+assert.match(todayPageSource, /pacificDate: string/);
 assert.match(todayHookSource, /todayDate: string/);
 assert.match(todayHookSource, /getPremarketPlan\(todayDate\)/);
 assert.match(todayHookSource, /pacificDate: todayDate/);
 assert.match(todayHookSource, /selectTodayAiInsightEvents\(insights, todayDate\)/);
 assert.doesNotMatch(todayHookSource, /toISOString\(\)\.slice|new Date\(\)\.toISOString/);
 assert.doesNotMatch(
-  todayHookSource,
-  /watchlist\/quotes|TradeJournal|Playbook|Research|\/api\/news\/scan|\/api\/ai\/premarket/,
+  `${todayComponentSources}\n${todayHookSource}`,
+  /watchlist\/quotes|TradeJournal|Playbook|\/api\/news\/scan|\/api\/ai\/premarket|\/api\/ai\/news\/analyze/,
+);
+assert.equal(
+  (todayPageSource.match(/useTodayDashboardData\(/g) ?? []).length,
+  1,
+  "Today must mount the one-shot dashboard composition hook exactly once",
+);
+assert.equal(
+  (todayComponentSources.match(/useTodayDashboardData\(/g) ?? []).length,
+  1,
+  "compact child sections must receive Today data rather than loading it again",
+);
+assert.doesNotMatch(todayPageSource, /MarketContextPanel|NewsScanPanel/);
+assert.match(todayPageSource, /<TodayMarketSnapshot \/>/);
+assert.match(todayPageSource, /<TodayPlanSummary/);
+assert.match(todayPageSource, /<TodayAiNewsSummary/);
+assert.match(todayPageSource, /<TodayRecentNews/);
+assert.ok(
+  todayPageSource.indexOf("<TodayMarketSnapshot") <
+    todayPageSource.indexOf("<TodayPlanSummary") &&
+    todayPageSource.indexOf("<TodayPlanSummary") <
+      todayPageSource.indexOf("<TodayAiNewsSummary") &&
+    todayPageSource.indexOf("<TodayAiNewsSummary") <
+      todayPageSource.indexOf("<TodayRecentNews"),
+  "Today compact sections must remain in the approved display order",
+);
+assert.match(todayPageSource, /href="\/research-inbox"/);
+assert.match(todayPageSource, /href="\/premarket-plan"/);
+assert.equal(
+  (todayPageSource.match(/<Link/g) ?? []).length,
+  2,
+  "Today header must expose exactly two navigation actions",
 );
 
 assert.equal(
@@ -143,10 +185,19 @@ assert.equal(
 );
 const newsRouteSource = source("app/news/page.tsx");
 const newsPageSource = source("components/news/news-page.tsx");
+const newsPanelSource = source("components/news/news-scan-panel.tsx");
+const recentNewsWorkspaceSource = source("components/news/recent-news-list.tsx");
 const sidebarSource = source("components/sidebar-nav.tsx");
 const proxySource = source("lib/supabase/proxy.ts");
 assert.match(newsRouteSource, /NewsWorkspace/);
 assert.match(newsPageSource, /<NewsScanPanel \/>/);
+assert.match(newsPanelSource, /<AiNewsInsights/);
+assert.match(newsPanelSource, /<RecentNewsList/);
+assert.match(newsPanelSource, /scanNews/);
+assert.match(recentNewsWorkspaceSource, /<NewsFilters/);
+assert.match(recentNewsWorkspaceSource, /<NewsPagination/);
+assert.match(recentNewsWorkspaceSource, /<NewsAiAnalysis/);
+assert.match(recentNewsWorkspaceSource, /<NewsAiBatchControls/);
 assert.match(sidebarSource, /nav\.news[\s\S]*href: "\/news"/);
 assert.match(proxySource, /"\/news"/);
 
@@ -170,5 +221,28 @@ assert.equal(
 );
 assert.doesNotMatch(marketPanelSource, /useVisibilityAutoRefresh|requestMarketContext/);
 assert.match(marketPanelSource, /useMarketContextSnapshot\(\)/);
+assert.match(marketPanelSource, /id="market-context"/);
+assert.equal(
+  (todayMarketSource.match(/useMarketContextSnapshot\(\)/g) ?? []).length,
+  1,
+  "Today Market Snapshot must mount one shared Market Context controller",
+);
+assert.doesNotMatch(todayMarketSource, /MarketContextPanel|TradingView|Chart/);
+assert.match(todayMarketSource, /MARKET_CONTEXT_GROUPS/);
+assert.match(todayMarketSource, /MARKET_CONTEXT_UNIVERSE/);
+assert.match(todayMarketSource, /\/premarket-plan#market-context/);
+
+for (const [name, componentSource, limit] of [
+  ["plan", todayPlanSource, TODAY_PLAN_FOCUS_LIMIT],
+  ["insights", todayInsightsSource, TODAY_AI_INSIGHT_LIMIT],
+  ["recent news", todayRecentNewsSource, TODAY_RECENT_NEWS_LIMIT],
+]) {
+  assert.ok(limit > 0, `${name} limit must remain positive`);
+  assert.doesNotMatch(
+    componentSource,
+    /getPremarketPlan|requestAiNewsInsights|listRecentNewsItems/,
+    `${name} compact component must not independently load domain data`,
+  );
+}
 
 console.log("Today Dashboard composition self-check passed.");
