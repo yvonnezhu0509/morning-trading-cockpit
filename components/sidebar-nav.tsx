@@ -22,6 +22,7 @@ import type { TranslationKey } from "@/i18n/get-dictionary";
 
 const navigation = [
   { nameKey: "nav.today", href: "/", icon: LayoutDashboard },
+  { nameKey: "nav.news", href: "/news", icon: Newspaper },
   { nameKey: "nav.researchInbox", href: "/research-inbox", icon: Newspaper },
   { nameKey: "nav.premarketPlan", href: "/premarket-plan", icon: ClipboardList },
   { nameKey: "nav.watchlist", href: "/watchlist", icon: Star },

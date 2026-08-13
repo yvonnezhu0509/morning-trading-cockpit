@@ -21,6 +21,7 @@ export const zhCN = {
   "nav.homeAria": "Morning Trading Cockpit 首页",
   "nav.mainAria": "主导航",
   "nav.today": "今日",
+  "nav.news": "新闻与 AI",
   "nav.researchInbox": "研究收件箱",
   "nav.premarketPlan": "盘前计划",
   "nav.watchlist": "关注列表",

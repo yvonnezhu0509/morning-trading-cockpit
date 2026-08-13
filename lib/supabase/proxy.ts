@@ -4,6 +4,7 @@ import { getSupabaseConfig } from "@/lib/supabase/config";
 
 const protectedRoutes = [
   "/",
+  "/news",
   "/research-inbox",
   "/premarket-plan",
   "/watchlist",

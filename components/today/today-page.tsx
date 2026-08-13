@@ -23,14 +23,14 @@ const workflowSteps = [
   { labelKey: "today.workflow.plan", icon: CircleCheck },
 ] as const satisfies ReadonlyArray<{ labelKey: TranslationKey; icon: typeof ClipboardPenLine }>;
 
-export function TodayPage() {
+export function TodayPage({ initialDate }: { initialDate: string }) {
   const { t } = useTranslation();
 
   return (
     <>
-      <PageHeader title={t("today.title")} description={t("today.description")} actions />
+      <PageHeader title={t("today.title")} description={t("today.description")} />
 
-      <section aria-labelledby="welcome-heading" className="flex items-start gap-5 border-b border-slate-200 bg-white px-5 py-7 sm:px-8 sm:py-9 lg:px-10">
+      <section data-today-pacific-date={initialDate} aria-labelledby="welcome-heading" className="flex items-start gap-5 border-b border-slate-200 bg-white px-5 py-7 sm:px-8 sm:py-9 lg:px-10">
         <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 sm:size-14">
           <Sunrise aria-hidden="true" className="size-6 sm:size-7" strokeWidth={1.7} />
         </div>

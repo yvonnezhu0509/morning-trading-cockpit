@@ -148,7 +148,7 @@ export async function listRecentNewsItems(query: NewsPageQuery): Promise<NewsPag
     databaseQuery = databaseQuery.ilike("source_name", `%${sourceFilter}%`);
   }
   if (query.onlyCurrentPacificDate) {
-    const { start, endExclusive } = getPacificDateUtcRange();
+    const { start, endExclusive } = getPacificDateUtcRange(query.pacificDate);
     databaseQuery = databaseQuery
       .gte("published_at", start)
       .lt("published_at", endExclusive);

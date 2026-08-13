@@ -261,11 +261,12 @@ assert.match(hookSource, /runningRef\.current\?\.key === lifecycleKey/, "in-flig
 assert.doesNotMatch(hookSource, /\[intervalMs,\s*preserveKeyCadence,\s*refreshKey,\s*refresh\]|\[refresh,\s*intervalMs/, "callback identity must not be a lifecycle dependency");
 
 const marketPanelSource = read("components/market-context/market-context-panel.tsx");
+const marketSnapshotHookSource = read("hooks/use-market-context-snapshot.ts");
 const stockQuoteSource = read("components/stock-detail/stock-detail-quote-summary.tsx");
 const stockDetailPageSource = read("components/stock-detail/stock-detail-page.tsx");
-assert.match(marketPanelSource, /MARKET_CONTEXT_AUTO_REFRESH_MS/);
+assert.match(marketSnapshotHookSource, /MARKET_CONTEXT_AUTO_REFRESH_MS/);
 assert.match(stockQuoteSource, /STOCK_DETAIL_AUTO_REFRESH_MS/);
-assert.match(marketPanelSource, /mergeMarketContextSnapshots/, "partial refresh failures must preserve successful Market Context quotes");
+assert.match(marketSnapshotHookSource, /mergeMarketContextSnapshots/, "partial refresh failures must preserve successful Market Context quotes");
 assert.match(stockQuoteSource, /quoteRef\.current\?\.status === "available" && nextQuote\.status !== "available"/, "Stock Detail failures must preserve the last successful quote");
 assert.match(stockDetailPageSource, /key=\{`quote-\$\{selectedTicker\}`\}/u);
 

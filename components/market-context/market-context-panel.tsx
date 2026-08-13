@@ -1,21 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Gauge, LoaderCircle, RefreshCw } from "lucide-react";
 import { MarketContextCard } from "@/components/market-context/market-context-card";
 import { MarketContextChartPanel } from "@/components/market-context/market-context-chart-panel";
-import { useFreshnessClock } from "@/hooks/use-freshness-clock";
+import { useMarketContextSnapshot } from "@/hooks/use-market-context-snapshot";
 import { useTranslation } from "@/hooks/use-translation";
-import { useVisibilityAutoRefresh } from "@/hooks/use-visibility-auto-refresh";
-import { ERROR_TRANSLATION_KEYS, type AppErrorCode } from "@/lib/app-errors";
-import { MARKET_CONTEXT_AUTO_REFRESH_MS } from "@/lib/live-quotes/constants";
-import {
-  MarketContextClientError,
-  mergeMarketContextSnapshots,
-  requestMarketContext,
-} from "@/lib/market-context/client";
+import { ERROR_TRANSLATION_KEYS } from "@/lib/app-errors";
 import { MARKET_CONTEXT_GROUPS, MARKET_CONTEXT_UNIVERSE } from "@/lib/market-context/constants";
-import type { MarketContextAssetDefinition, MarketContextSnapshot } from "@/types/market-context";
+import type { MarketContextAssetDefinition } from "@/types/market-context";
 
 const assetDefinitionsById = new Map<string, MarketContextAssetDefinition>(
   MARKET_CONTEXT_UNIVERSE.map((asset) => [asset.id, asset]),
@@ -23,60 +16,15 @@ const assetDefinitionsById = new Map<string, MarketContextAssetDefinition>(
 
 export function MarketContextPanel() {
   const { locale, t } = useTranslation();
-  const [snapshot, setSnapshot] = useState<MarketContextSnapshot>();
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorCode, setErrorCode] = useState<AppErrorCode>();
-  const [refreshFailed, setRefreshFailed] = useState(false);
   const [expandedAssetId, setExpandedAssetId] = useState<string>();
-  const controllerRef = useRef<AbortController | undefined>(undefined);
-  const requestIdRef = useRef(0);
-  const snapshotRef = useRef<MarketContextSnapshot | undefined>(undefined);
-  const now = useFreshnessClock();
-
-  const load = useCallback(async (refresh: boolean) => {
-    const requestId = ++requestIdRef.current;
-    controllerRef.current?.abort();
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    setIsLoading(true);
-    setRefreshFailed(false);
-    if (!snapshotRef.current) setErrorCode(undefined);
-    try {
-      const nextSnapshot = await requestMarketContext({ refresh, signal: controller.signal });
-      if (requestId === requestIdRef.current) {
-        const merged = mergeMarketContextSnapshots(snapshotRef.current, nextSnapshot);
-        snapshotRef.current = merged.snapshot;
-        setSnapshot(merged.snapshot);
-        setRefreshFailed(merged.hadRefreshFailure);
-        setErrorCode(undefined);
-      }
-    } catch (error) {
-      if (requestId !== requestIdRef.current || (error instanceof Error && error.name === "AbortError")) return;
-      if (snapshotRef.current) {
-        setRefreshFailed(true);
-      } else {
-        setErrorCode(error instanceof MarketContextClientError ? error.code : "MARKET_CONTEXT_FAILED");
-      }
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setIsLoading(false);
-        controllerRef.current = undefined;
-      }
-    }
-  }, []);
-
-  useVisibilityAutoRefresh(
-    useCallback(() => load(false), [load]),
-    MARKET_CONTEXT_AUTO_REFRESH_MS,
-    "market-context",
-  );
-
-  useEffect(() => {
-    return () => {
-      requestIdRef.current += 1;
-      controllerRef.current?.abort();
-    };
-  }, []);
+  const {
+    snapshot,
+    isLoading,
+    errorCode,
+    refreshFailed,
+    now,
+    refresh,
+  } = useMarketContextSnapshot();
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
@@ -91,14 +39,14 @@ export function MarketContextPanel() {
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><Gauge className="size-5" aria-hidden="true" /></span>
           <div><h2 id="market-context-title" className="text-lg font-semibold text-slate-950">{t("marketContext.title")}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">{t("marketContext.description")}</p>{snapshot ? <p className="mt-1.5 text-xs text-slate-500">{t("liveQuotes.autoRefresh")} · {formatUpdatedAgo(snapshot.asOf, now, t)}</p> : null}</div>
         </div>
-        <button type="button" onClick={() => void load(true)} disabled={isLoading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60">
+        <button type="button" onClick={() => void refresh(true)} disabled={isLoading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60">
           {isLoading ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-4" aria-hidden="true" />}{t(isLoading ? "marketContext.refreshing" : "marketContext.refresh")}
         </button>
       </div>
 
       {snapshot && refreshFailed ? <p role="status" className="mt-3 text-xs font-medium text-amber-700">{t("liveQuotes.refreshFailed")}</p> : null}
 
-      {errorCode ? <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>{t(errorCode === "UNAUTHORIZED" ? "marketContext.error.unauthorized" : ERROR_TRANSLATION_KEYS[errorCode])}</p><button type="button" onClick={() => void load(Boolean(snapshot))} disabled={isLoading} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 font-medium text-rose-800 hover:bg-rose-100 disabled:opacity-60"><RefreshCw className="size-4" aria-hidden="true" />{t("common.retry")}</button></div> : null}
+      {errorCode ? <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>{t(errorCode === "UNAUTHORIZED" ? "marketContext.error.unauthorized" : ERROR_TRANSLATION_KEYS[errorCode])}</p><button type="button" onClick={() => void refresh(Boolean(snapshot))} disabled={isLoading} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 font-medium text-rose-800 hover:bg-rose-100 disabled:opacity-60"><RefreshCw className="size-4" aria-hidden="true" />{t("common.retry")}</button></div> : null}
 
       {!snapshot && isLoading ? <LoadingGrid label={t("marketContext.loading")} /> : snapshot ? (
         <div className="mt-6 space-y-6">

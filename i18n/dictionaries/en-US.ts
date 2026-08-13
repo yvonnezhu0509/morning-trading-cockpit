@@ -23,6 +23,7 @@ export const enUS = {
   "nav.homeAria": "Morning Trading Cockpit home",
   "nav.mainAria": "Main navigation",
   "nav.today": "Today",
+  "nav.news": "News & AI",
   "nav.researchInbox": "Research Inbox",
   "nav.premarketPlan": "Premarket Plan",
   "nav.watchlist": "Watchlist",

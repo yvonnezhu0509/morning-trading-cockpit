@@ -310,7 +310,13 @@ assert.match(premarketAiPromptSource, /IGV strength or weakness cannot by itself
 assert.match(premarketAiPromptSource, /Every focus stock requires ticker-specific evidence/);
 assert.match(premarketAiPromptSource, /QQQ is a tradable ETF tracking the Nasdaq-100[\s\S]*must never be described as NDX values/);
 const marketPanelSource = readFileSync(new URL("../components/market-context/market-context-panel.tsx", import.meta.url), "utf8");
+const marketHookSource = readFileSync(new URL("../hooks/use-market-context-snapshot.ts", import.meta.url), "utf8");
 assert.match(marketPanelSource, /MARKET_CONTEXT_GROUPS/);
+assert.match(marketPanelSource, /useMarketContextSnapshot\(\)/);
+assert.doesNotMatch(marketPanelSource, /useVisibilityAutoRefresh|requestMarketContext/);
+assert.match(marketHookSource, /useVisibilityAutoRefresh/);
+assert.match(marketHookSource, /MARKET_CONTEXT_AUTO_REFRESH_MS/);
+assert.match(marketHookSource, /mergeMarketContextSnapshots/);
 assert.doesNotMatch(marketPanelSource, /growthTech|group\.risk|group\.breadth/);
 assert.match(marketPanelSource, /expandedAssetId/);
 assert.match(marketPanelSource, /expandedAsset \? <MarketContextChartPanel/);

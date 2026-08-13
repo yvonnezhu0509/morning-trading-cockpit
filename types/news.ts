@@ -51,6 +51,7 @@ export type NewsPageQuery = {
   tickerFilter: string;
   sourceFilter: string;
   onlyCurrentPacificDate: boolean;
+  pacificDate?: string;
 };
 
 export type NewsPageResult = {
