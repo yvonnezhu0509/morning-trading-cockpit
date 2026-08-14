@@ -20,12 +20,11 @@ export function StockDetailQuoteSummary({ ticker }: { ticker: string }) {
   const requestIdRef = useRef(0);
   const now = useFreshnessClock();
 
-  const load = useCallback(async (force = false) => {
+  const performLoad = useCallback(async (force = false) => {
     const requestId = ++requestIdRef.current;
-    controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    if (!quoteRef.current) setIsLoading(true);
+    setIsLoading(true);
     setRefreshFailed(false);
     try {
       const nextQuote = await requestStockDetailQuote({ ticker, force, signal: controller.signal });
@@ -47,8 +46,8 @@ export function StockDetailQuoteSummary({ ticker }: { ticker: string }) {
     }
   }, [ticker]);
 
-  useVisibilityAutoRefresh(
-    useCallback(() => load(false), [load]),
+  const { refreshNow } = useVisibilityAutoRefresh(
+    performLoad,
     STOCK_DETAIL_AUTO_REFRESH_MS,
     ticker,
   );
@@ -81,7 +80,7 @@ export function StockDetailQuoteSummary({ ticker }: { ticker: string }) {
   if (!quote || quote.status !== "available" || quote.price === null) {
     return (
       <section aria-labelledby="stock-detail-quote-title" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-        <QuoteHeader ticker={ticker} isLoading={isLoading} onRefresh={() => void load(true)} />
+        <QuoteHeader ticker={ticker} isLoading={isLoading} onRefresh={() => void refreshNow(true)} />
         <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
           <p className="flex items-center gap-2 font-medium text-slate-700">
             <CircleMinus className="size-4 text-slate-400" aria-hidden="true" />
@@ -99,7 +98,7 @@ export function StockDetailQuoteSummary({ ticker }: { ticker: string }) {
 
   return (
     <section aria-labelledby="stock-detail-quote-title" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-      <QuoteHeader ticker={ticker} isLoading={isLoading} onRefresh={() => void load(true)} />
+      <QuoteHeader ticker={ticker} isLoading={isLoading} onRefresh={() => void refreshNow(true)} />
       <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-2">
         <p className="text-3xl font-semibold tracking-[-0.03em] tabular-nums text-slate-950">
           {formatPrice(quote.price, locale)}

@@ -19,7 +19,10 @@ import {
   markWatchlistQuoteFailures,
   mergeWatchlistQuoteResults,
 } from "../lib/watchlist/quote-state.ts";
-import { KeyedRefreshCadence } from "../hooks/use-visibility-auto-refresh.ts";
+import {
+  CoordinatedRefreshCadence,
+  KeyedRefreshCadence,
+} from "../hooks/use-visibility-auto-refresh.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
@@ -35,9 +38,20 @@ assert.equal(OPEN_MARKET_STALE_AFTER_MS, 120_000);
 assert.equal(CLOSED_MARKET_STALE_AFTER_MS, 7 * 24 * 60 * 60_000);
 
 const settlePromises = async () => {
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let index = 0; index < 8; index += 1) {
+    await Promise.resolve();
+  }
 };
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
 
 class FakeClock {
   nowMs = 0;
@@ -85,6 +99,21 @@ function createCadenceScenario(refresh = async () => {}) {
     async (key, reason) => {
       invocations.push({ key, reason, at: clock.now() });
       await refresh(key, reason);
+    },
+    clock,
+  );
+  cadence.activate(true);
+  return { cadence, clock, invocations };
+}
+
+function createCoordinatedScenario(refresh = async () => {}, intervalMs = 10_000) {
+  const clock = new FakeClock();
+  const invocations = [];
+  const cadence = new CoordinatedRefreshCadence(
+    intervalMs,
+    async (force, reason) => {
+      invocations.push({ force, reason, at: clock.now() });
+      await refresh(force, reason);
     },
     clock,
   );
@@ -187,6 +216,172 @@ function createCadenceScenario(refresh = async () => {}) {
   await settlePromises();
 }
 
+{
+  const { cadence, clock, invocations } = createCoordinatedScenario();
+  await settlePromises();
+  cadence.deactivate();
+  cadence.activate(true);
+  await settlePromises();
+  assert.deepEqual(
+    invocations.map(({ reason, at }) => [reason, at]),
+    [["lifecycle", 0]],
+    "Strict Mode effect replay must reuse the same coordinated lifecycle",
+  );
+  await clock.advanceTo(10_000);
+  await clock.advanceTo(20_000);
+  assert.deepEqual(
+    invocations.map(({ reason, at }) => [reason, at]),
+    [["lifecycle", 0], ["interval", 10_000], ["interval", 20_000]],
+    "a stable resource must keep one automatic cadence",
+  );
+}
+
+{
+  const clock = new FakeClock();
+  const invocations = [];
+  const cadence = new CoordinatedRefreshCadence(
+    10_000,
+    async (_force, reason) => {
+      invocations.push({ reason, at: clock.now() });
+    },
+    clock,
+  );
+  cadence.activate(false);
+  await settlePromises();
+  assert.equal(invocations.length, 0, "a resource mounted hidden must stay paused");
+  cadence.setVisible(true);
+  await settlePromises();
+  cadence.deactivate();
+  cadence.activate(true);
+  await settlePromises();
+  assert.deepEqual(
+    invocations,
+    [{ reason: "visible", at: 0 }],
+    "first visibility restore must initialize one lifecycle without replay duplication",
+  );
+}
+
+{
+  const { cadence, clock, invocations } = createCoordinatedScenario();
+  await settlePromises();
+  await clock.advanceTo(5_000);
+  await cadence.requestRefresh(true);
+  await settlePromises();
+  await clock.advanceTo(10_000);
+  assert.equal(invocations.length, 2, "manual refresh must clear the old automatic deadline");
+  await clock.advanceTo(15_000);
+  assert.deepEqual(
+    invocations.map(({ force, reason, at }) => [force, reason, at]),
+    [
+      [false, "lifecycle", 0],
+      [true, "manual", 5_000],
+      [false, "interval", 15_000],
+    ],
+    "manual refresh must restart cadence from its completion",
+  );
+}
+
+{
+  const pending = [];
+  let activeRequests = 0;
+  let maximumActiveRequests = 0;
+  const { cadence, invocations } = createCoordinatedScenario(async () => {
+    activeRequests += 1;
+    maximumActiveRequests = Math.max(maximumActiveRequests, activeRequests);
+    const gate = deferred();
+    pending.push(gate);
+    await gate.promise;
+    activeRequests -= 1;
+  });
+  await settlePromises();
+
+  void cadence.requestRefresh(true);
+  void cadence.requestRefresh(true);
+  void cadence.requestRefresh(true);
+  assert.equal(invocations.length, 1, "manual clicks must not restart an in-flight request");
+
+  pending.shift().resolve();
+  await settlePromises();
+  assert.deepEqual(
+    invocations.map(({ force, reason }) => [force, reason]),
+    [[false, "lifecycle"], [true, "manual"]],
+    "one force request must follow an in-flight non-force request",
+  );
+
+  void cadence.requestRefresh(true);
+  void cadence.requestRefresh(true);
+  assert.equal(invocations.length, 2, "repeated force clicks must join the running force request");
+  pending.shift().resolve();
+  await settlePromises();
+  assert.equal(maximumActiveRequests, 1, "coordinated refreshes must never overlap");
+}
+
+{
+  const pending = [];
+  let activeRequests = 0;
+  let maximumActiveRequests = 0;
+  const { cadence, clock, invocations } = createCoordinatedScenario(async () => {
+    if (invocations.length === 1) return;
+    activeRequests += 1;
+    maximumActiveRequests = Math.max(maximumActiveRequests, activeRequests);
+    const gate = deferred();
+    pending.push(gate);
+    await gate.promise;
+    activeRequests -= 1;
+  });
+  await settlePromises();
+  await clock.advanceTo(10_000);
+  assert.equal(invocations.length, 2);
+
+  void cadence.requestRefresh(true);
+  void cadence.requestRefresh(true);
+  assert.equal(invocations.length, 2, "timer + manual overlap must keep one active request");
+  pending.shift().resolve();
+  await settlePromises();
+  assert.deepEqual(
+    invocations.map(({ force, reason }) => [force, reason]),
+    [[false, "lifecycle"], [false, "interval"], [true, "manual"]],
+    "timer + manual overlap must queue exactly one force follow-up",
+  );
+  assert.equal(maximumActiveRequests, 1);
+  pending.shift().resolve();
+  await settlePromises();
+}
+
+{
+  const pending = [];
+  const { cadence, clock, invocations } = createCoordinatedScenario(async () => {
+    if (invocations.length === 1) return;
+    const gate = deferred();
+    pending.push(gate);
+    await gate.promise;
+  });
+  await settlePromises();
+  await clock.advanceTo(5_000);
+  void cadence.requestRefresh(true);
+  await settlePromises();
+  cadence.setVisible(false);
+  cadence.setVisible(true);
+  await settlePromises();
+  assert.equal(
+    invocations.length,
+    2,
+    "visibility restore must join a running force refresh instead of racing it",
+  );
+  pending.shift().resolve();
+  await settlePromises();
+  await clock.advanceTo(15_000);
+  assert.deepEqual(
+    invocations.map(({ force, reason, at }) => [force, reason, at]),
+    [
+      [false, "lifecycle", 0],
+      [true, "manual", 5_000],
+      [false, "interval", 15_000],
+    ],
+    "visibility/manual coordination must preserve cadence from the completed manual refresh",
+  );
+}
+
 const providerUnixSeconds = 1_786_441_800;
 const payload = parseFinnhubQuote({
   c: 190.25,
@@ -250,14 +445,14 @@ assert.match(freshnessSource, /isUsMarketHoliday/);
 assert.match(freshnessSource, /isCommonEarlyClose/);
 
 const hookSource = read("hooks/use-visibility-auto-refresh.ts");
-assert.match(hookSource, /document\.visibilityState !== "visible"/);
-assert.match(hookSource, /document\.visibilityState === "visible"\) void run\("visible"\)/, "becoming visible must refresh immediately");
-assert.match(hookSource, /clearTimeout\(timeout\)/);
+assert.match(hookSource, /export class CoordinatedRefreshCadence/);
+assert.match(hookSource, /cadence\.setVisible\(document\.visibilityState === "visible"\)/, "becoming visible must refresh through the shared cadence");
+assert.match(hookSource, /this\.nextDueAt = this\.clock\.now\(\) \+ this\.intervalMs/, "completed refreshes must reset the automatic deadline");
+assert.match(hookSource, /if \(force && !this\.running\.force\)/, "a force request behind non-force work must be queued");
+assert.match(hookSource, /this\.pending = \{ reason: "manual", force: true \}/, "only one queued force request must be retained");
 assert.match(hookSource, /removeEventListener\("visibilitychange"/);
 assert.match(hookSource, /keyedCadenceRef\.current\?\.setKey\(refreshKey\)/, "key changes must update the keyed cadence scheduler");
 assert.match(hookSource, /refreshRef\.current = refresh/, "callback identity changes must update a ref without rebuilding the timer");
-assert.match(hookSource, /lastLifecycleKeyRef\.current !== lifecycleKey/, "identical semantic keys must not trigger another immediate refresh");
-assert.match(hookSource, /runningRef\.current\?\.key === lifecycleKey/, "in-flight state must survive effect replay");
 assert.doesNotMatch(hookSource, /\[intervalMs,\s*preserveKeyCadence,\s*refreshKey,\s*refresh\]|\[refresh,\s*intervalMs/, "callback identity must not be a lifecycle dependency");
 
 const marketPanelSource = read("components/market-context/market-context-panel.tsx");
@@ -266,6 +461,8 @@ const stockQuoteSource = read("components/stock-detail/stock-detail-quote-summar
 const stockDetailPageSource = read("components/stock-detail/stock-detail-page.tsx");
 assert.match(marketSnapshotHookSource, /MARKET_CONTEXT_AUTO_REFRESH_MS/);
 assert.match(stockQuoteSource, /STOCK_DETAIL_AUTO_REFRESH_MS/);
+assert.match(marketSnapshotHookSource, /refresh: refreshNow/, "Market Context manual and retry refreshes must use the shared lifecycle");
+assert.match(stockQuoteSource, /onRefresh=\{\(\) => void refreshNow\(true\)\}/, "Stock Detail manual refresh must use the shared lifecycle");
 assert.match(marketSnapshotHookSource, /mergeMarketContextSnapshots/, "partial refresh failures must preserve successful Market Context quotes");
 assert.match(stockQuoteSource, /quoteRef\.current\?\.status === "available" && nextQuote\.status !== "available"/, "Stock Detail failures must preserve the last successful quote");
 assert.match(stockDetailPageSource, /key=\{`quote-\$\{selectedTicker\}`\}/u);

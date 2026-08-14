@@ -31,9 +31,8 @@ export function useMarketContextSnapshot(): MarketContextSnapshotController {
   const snapshotRef = useRef<MarketContextSnapshot | undefined>(undefined);
   const now = useFreshnessClock();
 
-  const refresh = useCallback(async (force = false) => {
+  const performRefresh = useCallback(async (force = false) => {
     const requestId = ++requestIdRef.current;
-    controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     setIsLoading(true);
@@ -78,8 +77,8 @@ export function useMarketContextSnapshot(): MarketContextSnapshotController {
     }
   }, []);
 
-  useVisibilityAutoRefresh(
-    useCallback(() => refresh(false), [refresh]),
+  const { refreshNow } = useVisibilityAutoRefresh(
+    performRefresh,
     MARKET_CONTEXT_AUTO_REFRESH_MS,
     "market-context",
   );
@@ -97,6 +96,6 @@ export function useMarketContextSnapshot(): MarketContextSnapshotController {
     errorCode,
     refreshFailed,
     now,
-    refresh,
+    refresh: refreshNow,
   };
 }

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { enUS } from "../i18n/dictionaries/en-US.ts";
 import { zhCN } from "../i18n/dictionaries/zh-CN.ts";
 import {
+  RECENT_NEWS_ORDER,
   getNewsItemIdsForRequest,
   getNewsResultForRequest,
   formatPacificNewsDateTime,
@@ -35,6 +36,40 @@ assert.deepEqual(
   "a failed or unresolved request B must not expose request A batch IDs",
 );
 assert.deepEqual(getNewsItemIdsForRequest(keyedResultA, "request-a"), ["news-a", "news-b"]);
+
+function compareRecentNews(left, right) {
+  for (const field of [RECENT_NEWS_ORDER.primary, RECENT_NEWS_ORDER.secondary]) {
+    if (left[field] === right[field]) continue;
+    const comparison = left[field] < right[field] ? -1 : 1;
+    return RECENT_NEWS_ORDER.ascending ? comparison : -comparison;
+  }
+  return 0;
+}
+
+const tiedNewsItems = [
+  { id: "news-a", published_at: "2026-08-14T14:00:00.000Z" },
+  { id: "news-old", published_at: "2026-08-14T13:59:59.000Z" },
+  { id: "news-c", published_at: "2026-08-14T14:00:00.000Z" },
+  { id: "news-b", published_at: "2026-08-14T14:00:00.000Z" },
+];
+const orderedNewsIds = tiedNewsItems.toSorted(compareRecentNews).map(({ id }) => id);
+const reverseInputNewsIds = tiedNewsItems
+  .toReversed()
+  .toSorted(compareRecentNews)
+  .map(({ id }) => id);
+assert.deepEqual(orderedNewsIds, ["news-c", "news-b", "news-a", "news-old"]);
+assert.deepEqual(
+  reverseInputNewsIds,
+  orderedNewsIds,
+  "tied published_at rows must have an input-order-independent total order",
+);
+const firstNewsPage = orderedNewsIds.slice(0, 2);
+const secondNewsPage = orderedNewsIds.slice(2, 4);
+assert.equal(
+  firstNewsPage.some((id) => secondNewsPage.includes(id)),
+  false,
+  "tied timestamps crossing an offset page boundary must not overlap",
+);
 
 const publishedAt = "2026-01-15T12:30:00.000Z";
 const originalTimeZone = process.env.TZ;
@@ -76,6 +111,26 @@ assert.deepEqual(validateSignUpFields("user@example.com", "valid-password", "dif
 assert.deepEqual(validateSignUpFields("user@example.com", "valid-password", "valid-password"), {});
 
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const recentNewsClientSource = readFileSync(
+  join(repositoryRoot, "lib", "news", "news-supabase-client.ts"),
+  "utf8",
+);
+const primaryOrderPosition = recentNewsClientSource.indexOf(
+  ".order(RECENT_NEWS_ORDER.primary",
+);
+const secondaryOrderPosition = recentNewsClientSource.indexOf(
+  ".order(RECENT_NEWS_ORDER.secondary",
+);
+const pageRangePosition = recentNewsClientSource.indexOf(".range(from, to)");
+assert.ok(primaryOrderPosition >= 0, "Recent News query must order by published_at");
+assert.ok(
+  secondaryOrderPosition > primaryOrderPosition,
+  "Recent News query must add id as the secondary order",
+);
+assert.ok(
+  pageRangePosition > secondaryOrderPosition,
+  "both deterministic order clauses must be applied before offset pagination",
+);
 for (const relativePath of [
   "components/today/today-page.tsx",
   "components/news/news-page.tsx",

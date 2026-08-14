@@ -2,6 +2,12 @@ import type { NewsPageResult } from "@/types/news";
 
 const NEWS_DISPLAY_TIME_ZONE = "America/Los_Angeles";
 
+export const RECENT_NEWS_ORDER = {
+  primary: "published_at",
+  secondary: "id",
+  ascending: false,
+} as const;
+
 export type KeyedNewsPageResult = {
   requestKey: string;
   result: NewsPageResult;

@@ -1,5 +1,6 @@
 import { isQueryNetworkError, type AppErrorCode } from "@/lib/app-errors";
 import { isSafeNewsUrl } from "@/lib/news/news-normalization";
+import { RECENT_NEWS_ORDER } from "@/lib/news/news-list-view";
 import { getPacificDateUtcRange, getRecentNewsCutoff } from "@/lib/pacific-date";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -155,7 +156,12 @@ export async function listRecentNewsItems(query: NewsPageQuery): Promise<NewsPag
   }
 
   const { data, error, count } = await databaseQuery
-    .order("published_at", { ascending: false })
+    .order(RECENT_NEWS_ORDER.primary, {
+      ascending: RECENT_NEWS_ORDER.ascending,
+    })
+    .order(RECENT_NEWS_ORDER.secondary, {
+      ascending: RECENT_NEWS_ORDER.ascending,
+    })
     .range(from, to);
   if (error) {
     throw new NewsClientError(

@@ -12,6 +12,10 @@ import {
   UserPreferencesValidationError,
 } from "../lib/user-preferences.ts";
 import { UserPreferencesSyncController } from "../lib/user-preferences-sync.ts";
+import {
+  canRenderProtectedContent,
+  resolveProtectedContentTransition,
+} from "../lib/auth/protected-content.ts";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
@@ -50,6 +54,54 @@ async function settleAsyncWork() {
 
 function preference(locale) {
   return { locale };
+}
+
+function testProtectedContentIdentityTransitions() {
+  assert.equal(canRenderProtectedContent("loading", null), false);
+  assert.equal(canRenderProtectedContent("error", null), false);
+
+  const initialSession = resolveProtectedContentTransition(
+    undefined,
+    "authenticated",
+    USER_ID,
+  );
+  assert.deepEqual(initialSession, {
+    action: "none",
+    authenticatedUserId: USER_ID,
+  });
+  assert.equal(canRenderProtectedContent("authenticated", USER_ID), true);
+
+  assert.deepEqual(
+    resolveProtectedContentTransition(
+      initialSession.authenticatedUserId,
+      "authenticated",
+      USER_ID,
+    ),
+    { action: "none", authenticatedUserId: USER_ID },
+    "same-user TOKEN_REFRESHED/SIGNED_IN events must not remount or redirect",
+  );
+
+  assert.deepEqual(
+    resolveProtectedContentTransition(
+      initialSession.authenticatedUserId,
+      "unauthenticated",
+      null,
+    ),
+    { action: "redirect-to-login", authenticatedUserId: USER_ID },
+    "sign-out must invalidate protected content and redirect",
+  );
+  assert.equal(canRenderProtectedContent("unauthenticated", null), false);
+
+  assert.deepEqual(
+    resolveProtectedContentTransition(
+      initialSession.authenticatedUserId,
+      "authenticated",
+      OTHER_USER_ID,
+    ),
+    { action: "refresh-identity", authenticatedUserId: OTHER_USER_ID },
+    "an authenticated user-ID change must force a clean lifecycle",
+  );
+  assert.notEqual(USER_ID, OTHER_USER_ID, "identity keys must unmount prior-user state");
 }
 
 async function testCanonicalPreferenceApplied() {
@@ -352,6 +404,16 @@ assert.doesNotMatch(getFunction, /\.upsert\(/);
 assert.match(dataAccess, /\.upsert\([\s\S]*?\{ onConflict: "user_id" \}/);
 assert.doesNotMatch(dataAccess, /service[_-]?role|user_metadata/i);
 
+const appShell = readFileSync(
+  join(repositoryRoot, "components", "app-shell.tsx"),
+  "utf8",
+);
+assert.match(appShell, /canRenderProtectedContent\(authStatus, user\?\.id\)/);
+assert.match(appShell, /<ProtectedAppShell key=\{user\.id\}>/);
+assert.match(appShell, /router\.replace\("\/login"\)/);
+assert.match(appShell, /transition\.action === "refresh-identity"[\s\S]*?router\.refresh\(\)/);
+
+testProtectedContentIdentityTransitions();
 await testCanonicalPreferenceApplied();
 await testMissingRowBootstrapsOnce();
 await testManualChangeWinsOverStaleLoad();

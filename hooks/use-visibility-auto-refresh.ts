@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-type RefreshReason = "lifecycle" | "interval" | "visible" | "queued";
+export type RefreshReason =
+  | "lifecycle"
+  | "interval"
+  | "visible"
+  | "manual"
+  | "queued";
 
-type KeyedCadenceClock = {
+type RefreshClock = {
   now: () => number;
   setTimeout: (callback: () => void, delayMs: number) => unknown;
   clearTimeout: (timer: unknown) => void;
@@ -15,7 +20,7 @@ type KeyedCadenceRun = {
   forceWhenSettled: boolean;
 };
 
-const browserClock: KeyedCadenceClock = {
+const browserClock: RefreshClock = {
   now: () => Date.now(),
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
   clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
@@ -30,12 +35,12 @@ export class KeyedRefreshCadence {
   private nextDueByKey = new Map<string, number>();
   private runningByKey = new Map<string, KeyedCadenceRun>();
   private readonly refresh: (key: string, reason: RefreshReason) => Promise<void>;
-  private readonly clock: KeyedCadenceClock;
+  private readonly clock: RefreshClock;
 
   constructor(
     intervalMs: number,
     refresh: (key: string, reason: RefreshReason) => Promise<void>,
-    clock: KeyedCadenceClock = browserClock,
+    clock: RefreshClock = browserClock,
   ) {
     this.intervalMs = intervalMs;
     this.refresh = refresh;
@@ -115,21 +120,171 @@ export class KeyedRefreshCadence {
   }
 }
 
+type CoordinatedRefreshRun = {
+  token: symbol;
+  force: boolean;
+  promise: Promise<void>;
+};
+
+type PendingCoordinatedRefresh = {
+  force: boolean;
+  reason: "manual" | "visible";
+};
+
+export class CoordinatedRefreshCadence {
+  readonly intervalMs: number;
+  private active = false;
+  private visible = false;
+  private initialized = false;
+  private timer: unknown;
+  private nextDueAt: number | undefined;
+  private running: CoordinatedRefreshRun | undefined;
+  private pending: PendingCoordinatedRefresh | undefined;
+  private readonly refresh: (
+    force: boolean,
+    reason: RefreshReason,
+  ) => Promise<void>;
+  private readonly clock: RefreshClock;
+
+  constructor(
+    intervalMs: number,
+    refresh: (force: boolean, reason: RefreshReason) => Promise<void>,
+    clock: RefreshClock = browserClock,
+  ) {
+    this.intervalMs = intervalMs;
+    this.refresh = refresh;
+    this.clock = clock;
+  }
+
+  activate(visible: boolean): void {
+    this.active = true;
+    this.visible = visible;
+    if (!visible) return;
+
+    if (!this.initialized) {
+      this.initialized = true;
+      void this.startRefresh("lifecycle", false);
+      return;
+    }
+
+    if (this.running) return;
+    if (this.startPendingRefresh()) return;
+    this.scheduleCurrent();
+  }
+
+  deactivate(): void {
+    this.active = false;
+    this.clearScheduledRefresh();
+  }
+
+  setVisible(visible: boolean): void {
+    if (this.visible === visible) return;
+    this.visible = visible;
+    this.clearScheduledRefresh();
+    if (!this.active || !visible) return;
+
+    if (!this.initialized) {
+      this.initialized = true;
+      void this.startRefresh("visible", false);
+      return;
+    }
+    if (this.running) {
+      void this.startRefresh("visible", false);
+      return;
+    }
+    if (this.startPendingRefresh()) return;
+    void this.startRefresh("visible", false);
+  }
+
+  requestRefresh(force = false): Promise<void> {
+    if (!this.active || !this.visible) return Promise.resolve();
+    return this.startRefresh("manual", force);
+  }
+
+  private clearScheduledRefresh(): void {
+    if (this.timer !== undefined) this.clock.clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private scheduleCurrent(): void {
+    this.clearScheduledRefresh();
+    if (!this.active || !this.visible || this.running) return;
+
+    if (this.nextDueAt === undefined || this.nextDueAt <= this.clock.now()) {
+      void this.startRefresh("interval", false);
+      return;
+    }
+
+    this.timer = this.clock.setTimeout(() => {
+      this.timer = undefined;
+      void this.startRefresh("interval", false);
+    }, this.nextDueAt - this.clock.now());
+  }
+
+  private startPendingRefresh(): boolean {
+    if (!this.pending) return false;
+    const pending = this.pending;
+    this.pending = undefined;
+    void this.startRefresh(pending.reason, pending.force);
+    return true;
+  }
+
+  private queueRefresh(reason: "manual" | "visible", force: boolean): void {
+    if (force) {
+      this.pending = { reason: "manual", force: true };
+    } else if (!this.pending) {
+      this.pending = { reason, force: false };
+    }
+  }
+
+  private startRefresh(reason: RefreshReason, force: boolean): Promise<void> {
+    if (!this.active || !this.visible) return Promise.resolve();
+
+    if (this.running) {
+      if (force && !this.running.force) {
+        this.queueRefresh("manual", true);
+      } else if (reason === "visible" && !this.running.force) {
+        this.queueRefresh("visible", false);
+      }
+      return this.running.promise;
+    }
+
+    this.clearScheduledRefresh();
+    const token = Symbol(reason);
+    const promise = Promise.resolve().then(() => this.refresh(force, reason));
+    this.running = { token, force, promise };
+    void promise.then(
+      () => this.finishRefresh(token),
+      () => this.finishRefresh(token),
+    );
+    return promise;
+  }
+
+  private finishRefresh(token: symbol): void {
+    if (this.running?.token !== token) return;
+    this.running = undefined;
+    this.nextDueAt = this.clock.now() + this.intervalMs;
+    if (!this.active || !this.visible) return;
+    if (this.startPendingRefresh()) return;
+    this.scheduleCurrent();
+  }
+}
+
 type VisibilityAutoRefreshOptions = {
   preserveKeyCadence?: boolean;
 };
 
 export function useVisibilityAutoRefresh(
-  refresh: () => Promise<void>,
+  refresh: (force?: boolean) => Promise<void>,
   intervalMs: number,
   refreshKey: string,
   options: VisibilityAutoRefreshOptions = {},
-): void {
+): { refreshNow: (force?: boolean) => Promise<void> } {
   const refreshRef = useRef(refresh);
-  const lastLifecycleKeyRef = useRef<string | undefined>(undefined);
-  const runningRef = useRef<{ key: string; token: symbol } | undefined>(undefined);
-  const pendingVisibleRefreshKeyRef = useRef<string | undefined>(undefined);
-  const latestRunRef = useRef<((reason: RefreshReason) => Promise<void>) | undefined>(undefined);
+  const coordinatedCadenceRef = useRef<{
+    lifecycleKey: string;
+    cadence: CoordinatedRefreshCadence;
+  } | undefined>(undefined);
   const keyedCadenceRef = useRef<KeyedRefreshCadence | undefined>(undefined);
   const preserveKeyCadence = options.preserveKeyCadence === true;
 
@@ -140,65 +295,29 @@ export function useVisibilityAutoRefresh(
   useEffect(() => {
     if (preserveKeyCadence) return;
 
-    let active = true;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
     const lifecycleKey = `${intervalMs}:${refreshKey}`;
-    const isNewLifecycle = lastLifecycleKeyRef.current !== lifecycleKey;
-    lastLifecycleKeyRef.current = lifecycleKey;
-
-    const clearScheduledRefresh = () => {
-      if (timeout !== undefined) clearTimeout(timeout);
-      timeout = undefined;
-    };
-
-    const schedule = () => {
-      clearScheduledRefresh();
-      if (!active || document.visibilityState !== "visible") return;
-      timeout = setTimeout(() => void run("interval"), intervalMs);
-    };
-
-    const run = async (reason: RefreshReason) => {
-      if (!active || document.visibilityState !== "visible") return;
-      if (runningRef.current?.key === lifecycleKey) {
-        if (reason === "visible") pendingVisibleRefreshKeyRef.current = lifecycleKey;
-        return;
-      }
-      const token = Symbol(lifecycleKey);
-      runningRef.current = { key: lifecycleKey, token };
-      try {
-        await refreshRef.current();
-      } finally {
-        if (runningRef.current?.token === token) runningRef.current = undefined;
-        if (
-          pendingVisibleRefreshKeyRef.current === lifecycleKey &&
-          document.visibilityState === "visible"
-        ) {
-          pendingVisibleRefreshKeyRef.current = undefined;
-          void latestRunRef.current?.("queued");
-        } else if (active) {
-          schedule();
-        }
-      }
-    };
-    latestRunRef.current = run;
+    let entry = coordinatedCadenceRef.current;
+    if (!entry || entry.lifecycleKey !== lifecycleKey) {
+      entry?.cadence.deactivate();
+      entry = {
+        lifecycleKey,
+        cadence: new CoordinatedRefreshCadence(
+          intervalMs,
+          (force) => refreshRef.current(force),
+        ),
+      };
+      coordinatedCadenceRef.current = entry;
+    }
+    const cadence = entry.cadence;
 
     const handleVisibilityChange = () => {
-      clearScheduledRefresh();
-      if (document.visibilityState === "visible") void run("visible");
+      cadence.setVisible(document.visibilityState === "visible");
     };
 
+    cadence.activate(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    if (document.visibilityState === "visible") {
-      if (isNewLifecycle) {
-        void run("lifecycle");
-      } else {
-        schedule();
-      }
-    }
-
     return () => {
-      active = false;
-      clearScheduledRefresh();
+      cadence.deactivate();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [intervalMs, preserveKeyCadence, refreshKey]);
@@ -211,7 +330,7 @@ export function useVisibilityAutoRefresh(
       cadence?.deactivate();
       cadence = new KeyedRefreshCadence(
         intervalMs,
-        () => refreshRef.current(),
+        () => refreshRef.current(false),
       );
       keyedCadenceRef.current = cadence;
     }
@@ -232,4 +351,11 @@ export function useVisibilityAutoRefresh(
     if (!preserveKeyCadence) return;
     keyedCadenceRef.current?.setKey(refreshKey);
   }, [preserveKeyCadence, refreshKey]);
+
+  const refreshNow = useCallback((force = false) => {
+    if (preserveKeyCadence) return Promise.resolve();
+    return coordinatedCadenceRef.current?.cadence.requestRefresh(force) ?? Promise.resolve();
+  }, [preserveKeyCadence]);
+
+  return { refreshNow };
 }
